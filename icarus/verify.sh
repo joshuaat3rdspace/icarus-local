@@ -20,10 +20,12 @@ echo "PASS  Component, workflow and offline Whisper checks."
 if [[ -n "${1:-}" ]]; then
     ./icarus benchmark
     "$py" -IBu test_media_live.py
+    "$py" -IBu test_memory_live.py
     echo "PASS  Local inference and audio/video review."
 fi
 if [[ "${1:-}" == "--chrome" ]]; then
     "$py" -IBu test_live.py
     "$py" -IBu test_chrome.py
+    "$py" -IBu test_companion_live.py
     echo "PASS  Chrome navigation, handoff and disposable form."
 fi

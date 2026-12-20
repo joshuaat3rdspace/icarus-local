@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Icarus Local",
+  "description": "Review a selected page with a local model. Preview and approve one action at a time.",
+  "version": "2.1.0",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxjQgrTjvjYYTDBrlOtkeoj82hSuNQ48LvMYZ42jzQMLYq/1U0pjL76KPJOez49wb5xsNO/hJVKTOhwTm3QrNkAa7I6ya+UZEHpI/6aY+fNxiGNYFro1kZRRKtNBEvC0LE5sIJtQfyzPYXTxyEKqPJZcnGqCMg8jJ+9bH9vOTGfGA7c+kfrUh7QPKQR1iUkqFHvrtlwWxejcej45IrPKOYsJYPYT4mfewXdlX8zkMqrmkN8AmBQjxFBGjxNqkAxHXIclHPIa3IBVfDfCz7Q44TRK9qod3fmp8aSvSojug8eo8izmiY3j5n8DjXgdA0Yh/QjpEWSvf9eLSW7m58bHeyQIDAQAB",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "sidePanel",
+    "nativeMessaging"
+  ],
+  "incognito": "not_allowed",
+  "action": {
+    "default_title": "Open Icarus for this tab"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; object-src 'none'; frame-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+  }
+}

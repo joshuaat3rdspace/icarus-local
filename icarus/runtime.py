@@ -13,6 +13,7 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parent
+SOURCE_ROOT = (ROOT / ".source").resolve() if (ROOT / ".source").is_symlink() else ROOT
 CONFIG = Path.home() / ".config/icarus"
 BASE = Path.home() / ".local/share/icarus"
 PYTHON = BASE / "venv/bin/python"

@@ -3,7 +3,7 @@ import json
 import os
 import re
 
-from runtime import BASE, CHROME, CLIENT, MODEL, PYTHON, ROOT, LOCAL_NETWORK, environment, output_limit
+from runtime import BASE, SOURCE_ROOT, CLIENT, MODEL, PYTHON, ROOT, LOCAL_NETWORK, environment, output_limit
 
 
 def rule(action, resource="*", effect="deny"):
@@ -35,17 +35,12 @@ def config(port, roles, computer, effort, safety, headless=False, ergo=False, sk
               rule("tool.use", "webfetch:*"), rule("skill.use", "icarus"), rule("mcp.use"),
               rule("experimental.server.pair")]
     for action in ("read", "edit"):
-        for pattern in ("*.env", "*.env.*", "*credentials*.json", "*/.ssh/*", "*/.aws/*",
+        for pattern in ("*/.local/share/icarus/memory/*", "*.env", "*.env.*", "*credentials*.json", "*/.ssh/*", "*/.aws/*",
                         "*.pem", "*.p12", "*client_secret*.json", "*service*account*.json"):
             policy.append(rule("tool.use", f"{action}:{pattern}"))
     servers = {}
     if computer:
-        policy.extend([rule("mcp.use", k, "allow") for k in ("mac", "chrome")])
-        servers["mac"] = dict(type="local", codemode=False,
-                              command=[str(PYTHON), "-IB", str(ROOT / "mac_mcp.py")])
-        servers["chrome"] = dict(type="local", codemode=False, command=[
-            "/opt/homebrew/bin/node", str(CHROME), "--browser", "chrome", "--isolated",
-            "--sandbox", "--no-webmcp", "--codegen", "none", "--output-dir", str(BASE / "captures")])
+        raise ValueError("Desktop and web access require the supervised companion")
     if ergo:
         policy.append(rule("tool.use", "shell:*"))
         policy.append(rule("mcp.use", "ergo", "allow"))
@@ -60,6 +55,9 @@ def config(port, roles, computer, effort, safety, headless=False, ergo=False, sk
     permissions = [rule("*", "*", "ask")]
     for action in ("read", "grep", "glob", "list", "skill", "todo", "todowrite", "subagent"):
         permissions.append(rule(action, "*", "allow"))
+    if ergo:
+        permissions = [rule("*")] + [rule(a, "*", "allow") for a in ("read", "grep", "glob", "list", "skill")]
+        permissions.append(rule("ergo_consult_ergo", "*", "ask"))
     # Only expose directories accepted by the same catalog as the handoff CLI.
     skill_dirs = [str(path.parent) for path, _, _ in (skills or {}).values()]
     for path in skill_dirs:
@@ -67,13 +65,9 @@ def config(port, roles, computer, effort, safety, headless=False, ergo=False, sk
     if headless:
         policy.extend(rule("tool.use", a + ":*") for a in ("shell", "edit", "subagent"))
     system = safety + "\n"
-    if computer:
-        system += ("Chrome runs with a separate profile. Use Chrome MCP for requested browsing. "
-                   "Ask before acting on other apps. Before input confirm focus with mac_status.")
-    else:
-        system += "Use local sources only."
+    system += "Use local sources only."
     if ergo:
-        system += (" The only exception to local inference is consult_ergo. You may use this tool "
+        system += (" The only exception to local inference is ergo_consult_ergo. If it is still starting, glob only .icarus-mcp-ready once to refresh. You may use the consultation "
                    "for one public general-knowledge question with explicit human confirmation. "
                    "Never send private context or credentials. If unavailable, continue locally.")
     agents = {"icarus": {"mode": "primary", "system": system, "model": local,
@@ -101,7 +95,7 @@ def config(port, roles, computer, effort, safety, headless=False, ergo=False, sk
 
 
 def launch(port, roles, computer, effort, safety, headless=False, ergo=False, skills=None):
-    profile = BASE / (("desktop" if computer else "local") + ("-ergo" if ergo else "")) / "opencode"
+    profile = BASE / ("local" + ("-ergo" if ergo else "")) / "opencode"
     env = environment()
     for area in ["CONFIG", "STATE", "CACHE", "DATA"]:
         path = profile / area.lower()
@@ -117,5 +111,7 @@ def launch(port, roles, computer, effort, safety, headless=False, ergo=False, sk
     cmd = [str(CLIENT), "--standalone", "--log-level", "error"]
     if not computer and not ergo:
         # Keep the model and standalone client's loopback IPC, block remote TCP/UDP.
-        cmd = ["/usr/bin/sandbox-exec", "-p", LOCAL_NETWORK] + cmd
+        rules = LOCAL_NETWORK + '(deny file-read* file-write* (subpath (param "NOTES")) (subpath (param "SIGNING")))'
+        cmd = ["/usr/bin/sandbox-exec", "-D", f"NOTES={BASE / 'memory'}", "-D",
+               "SIGNING=" + os.path.expanduser("~/.ssh/icarus-release"), "-p", rules] + cmd
     return cmd, env

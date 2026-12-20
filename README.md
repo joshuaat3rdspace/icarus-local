@@ -1,10 +1,10 @@
-# Icarus 2.0
+# Icarus 2.1
 
 **Setting up a new Mac?** Follow the [complete setup and LLM handoff guide](SETUP_FOR_AGENTS.md). It includes a copyable agent brief, first-run checks, a disposable coding task and troubleshooting.
 
 Icarus runs [Meta Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) on an Apple silicon Mac. Start a conversation, ask a question about a local file, compare papers with page citations, review video and audio, or work on a project in the terminal. After setup, local inference works offline without a model API key.
 
-**Start with `icarus quick` for conversation or `icarus` for project work.** The project agent can read files and request permission to run commands or make changes. Desktop control and a paid AWS consultation are separate, opt-in modes.
+**Start with `icarus quick` for conversation or `icarus` for project work.** The project agent can read files and request permission to run commands or make changes. For browsing, choose a disposable Chrome profile, a side panel in your current tab or supervised control of real Mac apps. These are optional, as are external services.
 
 ## Install on a Mac
 
@@ -17,6 +17,7 @@ Keep the checkout in a stable location. Review [the installer](icarus/install.sh
 ```sh
 bash icarus/install.sh
 export PATH="$HOME/.local/bin:$PATH"
+icarus --version
 icarus doctor --verify
 icarus handoff 'Return the word READY in uppercase.'
 ```
@@ -30,6 +31,14 @@ Add the PATH line to your shell startup file if needed. The installer prepares i
 | Command | What it does |
 | --- | --- |
 | `icarus quick` | Stream a conversation with no tools or saved Icarus transcript. Use `/clear` to reset and `/exit` to quit. |
+| `icarus learn` | Quick chat with the same optional preference prompts. See [local preferences](MEMORY.md). |
+| `icarus memory list` | Review preferences for this folder. Add `--global` for shared notes. |
+| `icarus --web` | Browse public HTTPS pages in a disposable Chrome profile. |
+| `icarus --computer` | Inspect and control real foreground Mac apps, including signed-in Chrome. |
+| `icarus chrome install` | Register the local host for the optional [Chrome side panel](#chrome-side-panel). |
+| `icarus mcp` | Inventory supported and unavailable connector definitions without connecting. |
+| `icarus mcp NAME` | Open one reviewed connector in a separate supervised session. |
+| `icarus update` | Check online for a compatible signed release. |
 | `icarus` or `icarus chat` | Open the project agent in the current directory. |
 | `icarus -C ./project` | Start in a specific workspace. |
 | `icarus resume` | Continue the previous OpenCode session in the same profile. |
@@ -47,6 +56,12 @@ Add the PATH line to your shell startup file if needed. The installer prepares i
 Put global options before the command, for example `icarus --effort medium handoff 'Compare the two approaches…'`. When started from your home directory or filesystem root without `-C`, the project agent works in `~/.local/share/icarus/workspace`.
 
 Effort levels are `low`, `medium`, `high` and `xhigh`. More reasoning can delay an answer and consume the output budget. The local server uses a 32,768-token context, one generation at a time and a 4,096-token response limit on low and medium effort. High and xhigh allow 8,192 tokens, including reasoning. Quick and handoff use low effort. Agents and research use medium by default. Ultra uses high. Split long tasks when you reach a limit.
+
+## Remember a preference
+
+In `icarus learn` or `icarus quick`, try “I prefer short summaries.” Inspect the proposed note. Type `y` to save it, `replace ID` to update a note or press Return to decline. Use `/memories` to inspect saved notes and `/forget ID` to remove one. You can also use `icarus memory remember` directly in Terminal. Use `-C` to select the same working folder each time.
+
+Icarus includes a bounded selection of preferences in quick chat and local interactive project sessions. It stores approved notes as plaintext JSON, without indexing transcripts or retraining the model. A global note can affect other projects. Keep secrets out. Start a fresh session with `ICARUS_NO_MEMORY=1 icarus` to disable recall and changes. See [local preferences](MEMORY.md) for scope, retention and deletion.
 
 ## Video and speech
 
@@ -81,13 +96,13 @@ The installer links the handoff skill into `~/.claude/skills/icarus` and `~/.age
 
 ## Skills and review
 
-A fresh installation discovers **18 local skills and seven roles**. Use `icarus skills` for the installed list or inspect [the workflow files](icarus/skills) and [roles](icarus/agents). These are reusable instructions. They do not include accounts, documents, cloud integrations or proprietary tools. The separate host handoff skill is excluded from the local catalog.
+A fresh installation discovers **19 local skills and seven roles**. Use `icarus skills` for the installed list or inspect [the workflow files](icarus/skills) and [roles](icarus/agents). These are reusable instructions. They do not include accounts, documents, cloud integrations or proprietary tools. The separate host handoff skill is excluded from the local catalog.
 
 | Work | Bundled skills |
 | --- | --- |
 | Research and quality | deep-research, media-review, verification, investigate |
 | Engineering | code-review-deep, eng-plan-review, security-audit, ship-gate, skill-authoring |
-| Web | web-design-review, web-qa, web-screenshot |
+| Web | web-design-review, web-qa, web-screenshot, [store-access](icarus/skills/store-access/SKILL.md) for supervised developer console sign-in |
 | Business | analyzing-monthly-finances, consulting-invoicing, managing-notebooklm, tailoring-resumes |
 | Presentations | deck-render-pptx, verify-deck |
 
@@ -128,23 +143,62 @@ The loop takes up to 12 editable files, eight checks and 44,000 input file bytes
 
 **Local mode.** The model listens on a loopback address. The default project client runs under a macOS network policy that permits loopback and blocks direct remote IP connections. Local services, shell permissions and other apps remain trust boundaries. Use a trusted Mac and workspace. Keep sensitive prompts out of command-line arguments, which can appear in shell history or process listings.
 
-**Computer mode.** `icarus --computer` enables a separate Chrome session and Mac tools. It allows network access. Chrome starts without your normal browser profile. Desktop actions can still affect any visible app or signed-in session. Close sensitive windows and supervise each action. Check `icarus doctor` from the terminal app you will actually use. Grant that app [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac) for input and [Screen & System Audio Recording](https://support.apple.com/guide/mac-help/control-access-screen-system-audio-recording-mchld6aa7d23/mac) for screen capture only when needed.
+### Browser and desktop sessions
 
-**AWS mode.** `ICARUS_BEDROCK_PROFILE=my-profile icarus --ergo` enables an optional second opinion. Replace `my-profile` with an existing named AWS CLI profile authorized for Bedrock. The integration expects `/opt/homebrew/bin/aws`. It uses [Amazon Ergo](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html) through `global.amazon.ergo-1.0` from `us-west-2`. Global routing may process the question in other regions. [AWS charges may apply](https://aws.amazon.com/bedrock/pricing/).
+| Choose | Best for | Review before proceeding |
+| --- | --- | --- |
+| `icarus --web` | Public web research using disposable Chrome and Playwright MCP | Check requested destinations and actions. This session can observe the temporary browser, including tab screenshots, without a separate prompt each time. |
+| `icarus --computer` | Working in an existing app or signed-in Chrome, using macOS Accessibility and screen controls | Check the foreground app, window, account and target. Inspect each requested input or capture before approving it. |
+| [Chrome side panel](#chrome-side-panel) | Questions and one proposed action on the HTTPS tab you select | Check the origin, visible information, proposed control and any text before clicking **Approve once**. |
+
+The two Terminal modes run one tool server at a time. They have no project shell, saved Icarus conversation or resume. Use `/clear` for conversation context and `/exit` to close the session. Clearing chat leaves the current app or browser state intact. Browser activity, actions and external services can still leave records.
+
+**Web.** The [browser gateway](icarus/web_mcp.py) limits available tools. The [proxy](icarus/web_proxy.py) checks hostnames and resolved addresses on connections routed through it. It accepts public HTTPS destinations on port 443. Other Chrome traffic and encrypted tunnel contents are outside those checks. Use public information only. The Playwright team also describes the [limits of browser automation controls](https://github.com/microsoft/playwright-mcp#security).
+
+**Mac.** Run `icarus doctor` in the launching terminal. Grant [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac) for input and [Screen & System Audio Recording](https://support.apple.com/guide/mac-help/control-access-screen-system-audio-recording-mchld6aa7d23/mac) for captures only if needed. Prefer selecting a control by name. If a visual check is needed, ask for a specific window or region before capturing an entire display. Keep private windows and login fields out of view. Handle passwords, security prompts and MFA yourself. Real apps can go online.
+
+### Chrome side panel
+
+1. Review the [extension](icarus/extension) and [native host](icarus/chrome_host.py). Run `icarus chrome install` and then `icarus chrome status`. This registers the per-user [Native Messaging host](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging). Chrome activation is a separate step.
+2. In Chrome 116 or later, open `chrome://extensions`. If your organization allows unpacked extensions, enable **Developer mode**, click **Load unpacked**, and select the exact `icarus/extension` directory printed by the installer. Pin **Icarus Local** in the Extensions menu. Follow [Chrome’s unpacked extension instructions](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world).
+3. Open [Example Domain](https://example.com/), invoke the toolbar icon and ask “What is the heading?” Confirm the result matches the page. Chrome grants [temporary tab access](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) on invocation. Invoke again after changing sites. The optional visible-tab screenshot applies to one request. Skip it for sensitive pages.
+4. The panel can propose one click, text fill or scroll for review. A proposal has no effect until approved. Verify the result on the page. Choose **Clear and disconnect** to finish. To uninstall, remove the extension in Chrome and run `icarus chrome remove` to unregister the host.
+
+### Connect one MCP server
+
+Run `icarus mcp` to inspect local definitions before starting a service. For a connector you trust, substitute the exact displayed name in `icarus mcp NAME`. Check the original configuration, permissions, destination and entry point. Compare the fingerprint shown at launch with the inventory. Type it only to approve that session. Review each requested tool call separately.
+
+Use `/tools` to list eligible tool names. Icarus selects up to 16 tool definitions per request to keep large catalogs from filling the context window. Mention a tool by its exact name to prioritize it.
+
+Supported definitions include eligible [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) endpoints and selected installed Node services. Icarus skips host-only tools and does not import account sessions. A listing cannot establish authentication or successful tool execution. See [connector setup and checks](SETUP_FOR_AGENTS.md#connectors) and [security boundaries](SECURITY.md).
+
+### Optional AWS consultation
+
+`ICARUS_BEDROCK_PROFILE=my-profile icarus --ergo` enables an optional second opinion. Replace `my-profile` with an existing named AWS CLI profile authorized for Bedrock. The integration expects `/opt/homebrew/bin/aws`. It uses [Amazon Ergo](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html) through `global.amazon.ergo-1.0` from `us-west-2`. Global routing may process the question in other regions. [AWS charges may apply](https://aws.amazon.com/bedrock/pricing/).
 
 The consultation tool displays the exact question and profile for confirmation. It sends one approved question of up to 1,500 characters with an 8,192-token output cap. It does not attach files, screen captures or chat history. The question itself can contain private information, so review it carefully. The tool uses a private temporary request file and removes it on normal completion or handled failure. Cancel or let the dialog expire to continue locally. A timeout after approval can still incur charges.
 
-Computer and AWS modes run separately. Both allow outbound connections. AWS mode disables the agent shell. Review any shell commands in computer mode. Use the same flag with `resume` to return to the corresponding session.
+AWS mode has a separate OpenCode profile and a restricted tool list. Use `--ergo resume` with the same named profile to continue. Desktop, browser and connector sessions run separately.
 
 ## Verify and maintain
 
-Run `bash icarus/verify.sh --live` from the checkout to verify installation links, model digests, local speech, regression tests, startup timings and a video with a brief flash and spoken information. Use `--chrome` instead to include the loopback browser and handoff checks. The synthetic voice tests require the macOS Samantha voice.
+Run `icarus --version` to record the active version. Close sessions and disconnect the Chrome panel before changing code.
 
-- Close active Icarus sessions before a new project-agent launch or reinstall. Re-run `bash icarus/install.sh` from the checkout to restore missing components.
+| Command | Effect |
+| --- | --- |
+| `icarus update` | Contact the configured GitHub repository and check the current and latest stable release tags against the pinned signing key. |
+| `icarus update --apply` | Stage compatible code under `~/.local/share/icarus/releases`. Run offline tests and `doctor`, then switch the launcher if verification succeeds. |
+| `icarus rollback` | Recheck and reactivate the recorded preceding installation when it still matches. This requires a previous successful update. |
+
+[The updater](icarus/updater.py) accepts only compatible top-level Python changes and `VERSION` within an unchanged release layout. It leaves the checkout, workflows, model weights, dependencies, browser extension, preferences and histories in place. Changes outside that scope require a separate reviewed installation. See [maintenance](SETUP_FOR_AGENTS.md#updates-and-recovery) for signature failures, rollback limits and verification.
+
+On a fresh source installation, run `bash icarus/verify.sh --live` from the checkout to verify installation links, model digests, local speech, regression tests, startup timings, preference recall and a video with a brief flash and spoken information. Use `--chrome` instead to include loopback browser, handoff and native host checks. The [setup guide](SETUP_FOR_AGENTS.md#chrome-side-panel) covers separate panel tests. The synthetic voice tests require the macOS Samantha voice.
+
+- Keep the original checkout in place. After a staged update, verify the active launcher with `icarus doctor --verify`. The checkout installer and verification script expect the original launcher target.
 - For an optional end-to-end check, run `~/.local/share/icarus/venv/bin/python -B icarus/test_live.py` from the checkout with Chrome installed and no running session. It exercises a local browser fixture and a second CLI handoff.
 - If a hash check fails, stop and inspect the [model revision and expected hashes](icarus/runtime.py). A cached damaged file may need replacement. Avoid clearing shared model caches.
 - OpenCode history and tool outputs may contain sensitive material. Review the profile directories under `~/.local/share/icarus` and any saved captures before sharing logs or removing data.
-- To uninstall, close sessions and verify the targets of `~/.local/bin/icarus` and both handoff links before unlinking them. Preserve any needed history, workspace files and custom workflows. Remove only the dedicated installation data and unused model revision after checking for other consumers.
+- To uninstall, remove any Chrome integration first. Then close sessions and verify the targets of `~/.local/bin/icarus` and both handoff links before unlinking them. Preserve any needed history, workspace files and custom workflows. Remove only the dedicated installation data and unused model revision after checking for other consumers.
 
 ## Performance and safety
 

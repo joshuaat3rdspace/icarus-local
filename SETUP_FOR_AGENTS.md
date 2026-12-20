@@ -74,6 +74,7 @@ cd "$HOME/Developer/icarus-local"
 bash icarus/install.sh
 export PATH="$HOME/.local/bin:$PATH"
 command -v icarus
+icarus --version
 icarus --help
 icarus doctor --verify
 icarus skills
@@ -91,14 +92,16 @@ Check a new login shell with `/bin/zsh -lic 'command -v icarus && icarus doctor'
 
 | Component | Expected location |
 | --- | --- |
-| Launcher | `~/.local/bin/icarus` → checkout's `icarus/icarus` |
+| Initial launcher | `~/.local/bin/icarus` → checkout's `icarus/icarus` |
 | Python environments | `~/.local/share/icarus/venv` and `~/.local/share/icarus/speech-venv` |
 | Terminal and Chrome packages | `~/.local/share/icarus/terminal` and `~/.local/share/icarus/chrome` |
 | Model caches | `~/.cache/huggingface/hub` and `~/.cache/whisper/base.pt` |
 | Handoff links | `~/.agents/skills/icarus` and `~/.claude/skills/icarus` |
+| Optional preferences | `~/.local/share/icarus/memory/` |
+| Compatible staged code updates | `~/.local/share/icarus/releases/` |
 | Optional user instructions | `~/.config/icarus/skills/<name>/SKILL.md` and `~/.config/icarus/agents/<name>.md` |
 
-On a fresh home, expect **18 local skills and seven roles**. The separate read-only verifier is built into the agent. The host handoff skill is intentionally excluded from the local list to avoid recursion. No employer-specific accounts, prompts or credentials are installed.
+On a fresh home, expect **19 local skills and seven roles**. The separate read-only verifier is built into the agent. The host handoff skill is intentionally excluded from the local list to avoid recursion. No employer-specific accounts, prompts or credentials are installed.
 
 ## 5. Prove local inference and media
 
@@ -109,7 +112,7 @@ cd "$HOME/Developer/icarus-local"
 bash icarus/verify.sh --live
 ```
 
-The basic `bash icarus/verify.sh` stops after checking links, model hashes, dependencies, tests and live speech. The `--live` run also times three fixed generations and launches the model for a synthetic video. Expect all three answer checks to pass. The six-second test has red, blue and green squares, a yellow flash near 3.25 seconds and spoken information about a package. Check that the answer includes both the location and number from speech. The scorer ignores diagnostic coverage text. If any check fails, inspect that result. Do not change an expected answer simply to make the test green.
+The basic `bash icarus/verify.sh` stops after checking links, model hashes, dependencies, tests and live speech. The `--live` run also times three fixed generations, reviews a synthetic video and checks preference recall, replacement, folder isolation and removal using a temporary home. Expect all three answer checks to pass. The six-second test has red, blue and green squares, a yellow flash near 3.25 seconds and spoken information about a package. Check that the answer includes both the location and number from speech. The scorer ignores diagnostic coverage text. If any check fails, inspect that result. Do not change an expected answer simply to make the test green.
 
 Allow for a slow cold start. Agent prompts can take substantially longer than a short chat. These tests establish basic operation with synthetic examples and cannot certify general accuracy or uninterrupted autonomy.
 
@@ -128,6 +131,12 @@ icarus research --file plan.txt --file audit.txt 'Compare forecast with retained
 ```
 
 Check for seven returns, 53 retained orders and citations that actually match the two files. A host assistant should verify that the output used the supplied evidence. Use `icarus quick` for local streaming conversation and `/exit` to close it. Then run `icarus` in the temporary directory. Confirm the model shown is local Glimmer. Ask for a read of audit.txt. Inspect the file tool result before accepting the answer. Close the session before the next test.
+
+### Optional conversational preferences
+
+In the disposable folder, run `icarus learn` or `icarus quick`. Type “I prefer concise summaries.” Check the proposed wording. Decline with Return and verify `/memories` shows no new entry. Repeat the sentence, type `y`, then record the ID from `/memories`. Change it with `/replace ID Prefers two bullets.` and close with `/exit`.
+
+Inspect `icarus memory show ID` from a fresh process. Remove your test note with `icarus memory forget ID` and check `icarus memory list`. Replace `ID` with the exact test ID. Never clear a user's existing preferences during verification. See [memory controls](MEMORY.md) for explicit global notes and `ICARUS_NO_MEMORY=1`. Approved notes are stored locally as plaintext. Avoid entering secrets.
 
 ### Prove the automatic repair loop
 
@@ -169,10 +178,50 @@ Expect a baseline failure, an edit, a fresh Glimmer review, a final rerun, an un
 
 ## 7. Optional integrations
 
-- **Chrome and Mac control.** Install Google Chrome from an approved source if requested. Run `bash icarus/verify.sh --chrome` from the checkout. This repeats the live checks and adds an isolated Chrome page with random content, a warm handoff and a form interaction. Then start `icarus --computer` only if desired. Close unrelated windows. This mode permits network access. Mac input requires Accessibility and capture requires Screen & System Audio Recording for the launching terminal. The user controls these permissions. They are optional for ordinary offline work. Validate any real input against a disposable empty document. Never test against a live account.
-- **Claude Code and Codex.** If those hosts are installed, restart them and look for `/icarus` and `$icarus`, respectively. Ask for a handoff on invented data, inspect the actual local command and confirm the answer. Discovering a skill does not verify a paid host round trip. Host chats may send content to their own providers. A direct local terminal is the private path.
-- **Ergo.** Leave this off unless the user specifically requests it. See the [AWS instructions](README.md#privacy-and-optional-connections). No shared profile is configured. Use a least-privilege Bedrock profile. Never request credentials in chat. A confirmed consultation can cost money and send data to AWS.
-- **Business tools.** The bundled workflows provide instructions and review criteria. Calendar, CRM, email, spreadsheet services and cloud notebooks require their own authorized integrations. Start with approved local exports or synthetic data. No compliance or data-handling authorization follows from using a local model.
+Choose only the access needed. Read [Security](SECURITY.md) first. Use separate sessions for web, desktop, one MCP connector and AWS. The first three keep the conversation in memory and have no resume. `/clear` resets conversation context. `/exit` closes the session. Neither undoes an action or removes other apps' records.
+
+### Disposable web browser
+
+Install Google Chrome from an approved source if requested. From the original checkout, run `bash icarus/verify.sh --chrome`. This repeats the live checks and adds an isolated browser fixture, a second CLI handoff, a disposable form and the native host protocol with local inference on invented page content and a synthetic screenshot. It does not activate the extension in a real profile.
+
+Start `icarus --web` and ask the agent to read the heading at [Example Domain](https://example.com/). Approve navigation only after checking its destination. Compare the result with the loaded page and exit. Use only public HTTPS sites. The disposable browser has no signed-in profile. Browser snapshots, screenshots, searches within a page and tab listings can run without another approval. The proxy filters traffic sent through it. Do not treat browser automation or a proxy as a system-wide network boundary. See [Playwright MCP security](https://github.com/microsoft/playwright-mcp#security).
+
+### Supervised Mac control
+
+Run `icarus doctor` from the terminal app that will launch Icarus. If needed, let the user grant that app [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac) and [Screen & System Audio Recording](https://support.apple.com/guide/mac-help/control-access-screen-system-audio-recording-mchld6aa7d23/mac). Core offline use needs neither. With permission, the following opt-in check compiles a temporary app, uses its test button and verifies a window capture. Keep the desktop free of unrelated work while it runs.
+
+```sh
+cd "$HOME/Developer/icarus-local"
+"$HOME/.local/share/icarus/venv/bin/python" -IB icarus/test_ax_live.py
+```
+
+Next, open a disposable document. Run `icarus --computer` and ask for a window inspection, a short piece of invented text and a screenshot of that window alone. Status and window lists are available without a separate prompt. Review each requested interaction or capture. Check the document independently. Decline one action to test cancellation. Real windows and signed-in Chrome tabs can be affected, so check the foreground app, account and destination. Never test with credentials or a production form.
+
+### Chrome side panel
+
+The extension is optional and separate from `--web` and `--computer`. Check that Chrome 116 or later and your organization’s policy support [side panels](https://developer.chrome.com/docs/extensions/reference/api/sidePanel) and unpacked extensions. Keep the reviewed checkout in place.
+
+1. Inspect [the manifest](icarus/extension/manifest.json), [host registration](icarus/chrome_install.py) and [native host](icarus/chrome_host.py). Run `icarus chrome install` directly in Terminal. Save the exact directory it prints. Run `icarus chrome status` to verify the per-user [Native Messaging registration](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging).
+2. Open `chrome://extensions`. With approval enable **Developer mode**, select **Load unpacked** and choose the printed folder. For the checkout above this is `~/Developer/icarus-local/icarus/extension`. Pin **Icarus Local** from Chrome’s Extensions menu. See [Chrome’s instructions](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world).
+3. On [Example Domain](https://example.com/), click the toolbar icon to grant [temporary access to this tab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab). Confirm the displayed origin after asking for the heading. Compare the answer with the page. Repeat with **Include a visible-tab screenshot once** on this public fixture. The checkbox should reset. Never include confidential pages or sign-in prompts.
+4. Ask for a click on the page’s visible information link. Inspect the proposed target and choose **Cancel**. Verify the URL is unchanged. One approved click, text fill or scroll can affect a live page. Verify actual results after approval. Use **Clear and disconnect** before closing the panel.
+5. For removal, remove Icarus Local on `chrome://extensions`, run `icarus chrome remove`, then check `icarus chrome status`. The CLI manages the native host only. Do not remove unrelated registrations or change managed browser policies.
+
+For an optional automated panel test, use `node icarus/test_extension_live.js` from the checkout. This needs a matching [Playwright browser installation](https://playwright.dev/docs/browsers) and uses [isolated test profiles](https://playwright.dev/docs/chrome-extensions). It verifies the original service worker and permission set, then exercises a disposable copy with access to a routed example.com fixture and simulated native replies. Report that check separately from toolbar activation and live screenshot capture.
+
+### Connectors
+
+Run `icarus mcp` to inspect available local definitions without connecting. It checks supported Codex, Claude and Icarus settings, including eligible plugin metadata. A source-qualified name avoids ambiguity. A blank inventory is valid on a fresh Mac. The program does not install missing servers, copy host sign-ins or recreate proprietary host tools.
+
+- Inspect the [connector rules](icarus/connectors.py) and original configuration. Only selected installed Node server definitions and eligible public HTTPS [Streamable HTTP endpoints](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) are supported. Browser, shell, computer and other host-only services remain with their original client.
+- For a dedicated Icarus endpoint use a private `~/.config/icarus/mcp.json` file with mode `0600`. The top-level `mcpServers` object maps each name to a public HTTPS `url`. A dedicated `bearer_token_env_var` must name an `ICARUS_MCP_` environment variable. Keep credential values out of files, command lines, handoffs and logs. A local server starts with its configured access. Review its code and dependencies first.
+- Run `icarus mcp NAME` using an exact entry. Compare the requested fingerprint with the inventory and verify the actual service independently. Press Return to cancel. If the intended connection is approved, enter the matching fingerprint. This opens one session. Review the tool name, destination and arguments before each call, including reads. Use only a harmless test resource. Verify the returned result independently.
+- If the fingerprint changes, authentication fails or a tool catalog is unsupported, stop and review the configuration. Use the original client when necessary. Keep the tool list minimal and follow [MCP security practices](https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices).
+
+### Other hosts and AWS
+
+- **Claude Code and Codex.** Restart the host and look for `/icarus` and `$icarus` respectively. Use invented data for a handoff, inspect the actual local command and confirm the answer. A discoverable skill alone does not verify a host round trip. Host providers may receive the task and result.
+- **Ergo.** Leave this off unless requested. Follow the [AWS instructions](README.md#optional-aws-consultation). Use an existing least-privilege Bedrock profile and inspect the exact proposed question. Cancel first to confirm the refusal path. A confirmed consultation can cost money and send data to AWS. Do not request credentials in chat.
 
 ## 8. Diagnose and recover
 
@@ -189,7 +238,16 @@ Expect a baseline failure, an edit, a fresh Glimmer review, a final rerun, an un
 | Malformed skill or duplicate name | Review the named custom workflow and preserve a backup before any edit. Do not overwrite a bundled workflow. |
 | Missing optional approvals or cloud access | Report that component as unavailable. Core local use can continue without it. |
 
-For an update, record the current commit. Review a clean tree and the new changes, then use a reviewed fast-forward update and rerun the installer and acceptance checks. Never discard local edits automatically. To roll back, return a clean checkout to the recorded trusted revision, repair its dependencies and recheck it. Preserve personal histories. For removal, inspect the [uninstall guidance](README.md#verify-and-maintain). Shared caches may have other consumers.
+### Updates and recovery
+
+Close Icarus sessions and disconnect the Chrome panel first. Run the installed launcher directly in Terminal. Keep the original checkout and its workflows in place.
+
+1. Record `icarus --version`, `command -v icarus` and `readlink "$HOME/.local/bin/icarus"`. Verify the checkout, pinned remote and public signing key independently before trusting an update.
+2. Run `icarus update` with internet access. It fetches stable Git tags and verifies the current and latest release against the pinned signer. An unpublished current version, invalid signature, changed local code or incompatible layout can stop an update. Preserve existing files and investigate failures. Avoid bypassing signature checks.
+3. Review the published changes. Run `icarus update --apply` only for an approved compatible release. The [updater](icarus/updater.py) stages code in `~/.local/share/icarus/releases` and runs the candidate tests and `doctor` locally. The media, verification command and client bridge suites apply their own sandbox profiles because macOS rejects nested sandboxes. All other suites and `doctor` use the loopback-only policy before switching the launcher. Recheck `icarus --version`, `icarus doctor --verify` and a local handoff afterward.
+4. For a regression after a successful update, run `icarus rollback`. This requires an intact preceding installation and its saved metadata. Icarus checks the prior code and tests it before switching back. Recheck the version and handoff. Rollback cannot undo data changes, account actions or earlier external calls.
+
+Automatic installation is limited to changes to existing top-level Python files and `VERSION` with unchanged file layout and modes. Dependency changes, new files, workflows, extension assets and other incompatible releases need a separately reviewed installation. Preserve notes, histories, models and custom workflows. The original checkout installer and `verify.sh` expect a launcher linked directly to that checkout, so avoid running them over a staged release. See [removal guidance](README.md#verify-and-maintain) for shared caches and links.
 
 ## Completion report for the user
 

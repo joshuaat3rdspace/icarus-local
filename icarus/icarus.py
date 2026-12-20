@@ -1,4 +1,4 @@
-"""Icarus 2.0. Use only the installed, local Glimmer export."""
+"""Icarus. Use only the installed, local Glimmer export."""
 import argparse
 import http.client
 import os
@@ -12,7 +12,8 @@ import time
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from runtime import (BASE, CONFIG, ROOT, CLIENT, CHROME, SERVER, MODEL,
+import local_memory
+from runtime import (BASE, CONFIG, ROOT, SOURCE_ROOT, CLIENT, CHROME, SERVER, MODEL,
                      environment, complete, running, validate_weights)
 
 NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
@@ -20,7 +21,8 @@ PRIVATE = re.compile(r'(^\.|\.env(?:\.|$)|credential|secret|password|private[_.-
                      r'auth[_.-]?token|service[_.-]?account|id_(rsa|ed25519)|'
                      r'\.(pem|key|p12|pfx|jks|kdbx|keystore)$)', re.I)
 MAX_INPUT = 45000
-SAFETY = """You are Icarus 2.0 running Muse Glimmer 1.5 locally.
+VERSION = (ROOT / "VERSION").read_text().strip()
+SAFETY = f"""You are Icarus {VERSION} running Muse Glimmer 1.5 locally.
 Keep every model call local. Never call Claude, Codex, another model, or the icarus
 handoff skill. Use MCP tools when connected. Distinguish unavailable tools from
 negative results. Respect project rules and gitignore. Never expose or log secrets.
@@ -56,7 +58,7 @@ Only mark items complete with evidence from this run. Separate local success fro
 def catalog():
     """Load bundled skills and opt-in user instructions. No Git worktree required."""
     skills, roles = {}, {}
-    for folder, is_role in ((ROOT / "skills", False), (ROOT / "agents", True), (CONFIG / "skills", False),
+    for folder, is_role in ((SOURCE_ROOT / "skills", False), (SOURCE_ROOT / "agents", True), (CONFIG / "skills", False),
                             (CONFIG / "agents", True)):
         if folder.is_symlink() or not folder.exists():
             continue
@@ -68,7 +70,7 @@ def catalog():
             if is_role and item.suffix != ".md":
                 continue
             path = item if is_role else item / "SKILL.md"
-            if path == ROOT / "skills/icarus/SKILL.md":
+            if path == SOURCE_ROOT / "skills/icarus/SKILL.md":
                 continue
             if path.is_symlink() or not path.exists():
                 continue
@@ -106,7 +108,7 @@ def connect(link, source):
 def install_links():
     connect(Path.home() / ".local/bin/icarus", ROOT / "icarus")
     for host in [".claude", ".agents"]:
-        connect(Path.home() / host / "skills/icarus", ROOT / "skills/icarus")
+        connect(Path.home() / host / "skills/icarus", SOURCE_ROOT / "skills/icarus")
 
 
 def attachment(filename, limit=32 * 1024**2):
@@ -160,7 +162,7 @@ def read_only(args, skills, roles):
     files = [attachment(f) for f in args.file]
     if args.mode == "research":
         if not files:
-            raise ValueError("Offline research requires --file. Use icarus --computer for live research.")
+            raise ValueError("Offline research requires --file. Use icarus --web for live public research.")
         from evidence import select_evidence
         context.append("Copy exact bracketed evidence citations for each material claim. "
                        "Report conflicts and coverage gaps. The CLI will append the filename key.")
@@ -186,14 +188,49 @@ def read_only(args, skills, roles):
     print("".join(c for c in answer if c.isprintable() or c in "\n\t").strip())
 
 
+def preference(task):
+    """Only direct interactive user text may write project preferences."""
+    command, _, text = task.partition(" ")
+    if command == "/memories":
+        for row in local_memory.entries():
+            print(row["id"], row["text"])
+    elif command == "/forget":
+        local_memory.forget(text)
+        print("Removed project preference.")
+    elif command == "/remember":
+        row = local_memory.remember(text)
+        print("Saved project preference", row["id"])
+    elif command == "/replace":
+        identifier, _, value = text.partition(" ")
+        row = local_memory.replace(identifier, value)
+        print("Updated project preference", row["id"])
+    else:
+        candidate = local_memory.suggest(task)
+        if candidate:
+            print(f"Suggested project preference · {candidate}")
+            choice = input("Save? [y/N or replace ID] ").strip()
+            if choice.lower() == "y":
+                row = local_memory.remember(candidate, source="confirmed")
+                print("Saved project preference", row["id"])
+            elif choice.startswith("replace "):
+                row = local_memory.replace(choice[8:].strip(), candidate, source="confirmed")
+                print("Updated project preference", row["id"])
+        return False
+    return True
+
+
 def quick(effort):
     """Keep one local process hot while the terminal is open. No disk history."""
     if not (sys.stdin.isatty() and sys.stdout.isatty()) or os.environ.get("ICARUS_ACTIVE"):
         raise ValueError("Quick mode needs a terminal. Use icarus handoff for stdin.")
     from runtime import stream_answer
     print("Icarus quick · local chat · no tools · /clear to reset · /exit to quit")
-    history = [dict(role="system", content="You are Icarus running Glimmer locally. Give concise, "
-                    "accurate answers. No tools, internet or file access. Be clear about uncertainty.")]
+    default = ("You are Icarus running Glimmer locally. Give concise, accurate answers. No tools, "
+               "internet or file access. Be clear about uncertainty. Only the terminal can save or "
+               "forget preferences. Never claim that you saved a preference yourself.")
+    if local_memory.enabled():
+        print("Optional local memory · /memories · /remember TEXT · /replace ID TEXT · /forget ID")
+    history = [dict(role="system", content=default)]
     with running(reuse=True) as port:
         while True:
             try:
@@ -211,6 +248,14 @@ def quick(effort):
             if len(task) > MAX_INPUT or "\0" in task:
                 print("Use a shorter plain-text question.")
                 continue
+            try:
+                if preference(task):
+                    del history[1:]  # Removed notes should not linger in the conversation.
+                    continue
+            except (RuntimeError, ValueError, OSError) as exc:
+                print(f"Preference unchanged. {exc}")
+                continue
+            history[0]["content"] = default + local_memory.context()
             trimmed = False
             while len(history) > 1 and (len(history) > 41 or
                     sum(len(x["content"]) for x in history) + len(task) > MAX_INPUT):
@@ -239,19 +284,27 @@ def chat(args, skills, roles):
     headless = args.mode == "exec"
     if not headless and not (sys.stdin.isatty() and sys.stdout.isatty()):
         raise ValueError("Interactive sessions require a terminal. Use icarus handoff for stdin.")
+    if args.computer or args.web:
+        from companion import start
+        guidance = SAFETY + WORKFLOW
+        if args.computer and "store-access" in skills:
+            guidance += "\nFor a store request only, follow this procedure.\n" + skills["store-access"][2]
+        if args.mode == "ultra":
+            guidance += "\nUse a checklist, verify each item against new evidence and independently recheck the result."
+        return start(args.web, guidance, args.effort, getattr(args, "prompt", None), args.mode == "ultra")
     if Path.cwd() in (Path.home(), Path("/")) and not args.directory:
         workspace = BASE / "workspace"
         workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
         os.chdir(workspace)
     if args.ergo:
         print("Online mode. Shell disabled. Each Ergo question needs confirmation and may incur charges.", file=sys.stderr)
-    if args.computer:
-        print("Computer mode enables Mac controls and Chrome. Sites and apps may go online.", file=sys.stderr)
     from terminal import launch
     task = get_task(args.prompt) if headless else None
-    print(f"Icarus 2.0  ·  Muse Glimmer 1.5  ·  loading locally  ·  {Path.cwd()}", file=sys.stderr)
+    print(f"Icarus {VERSION}  ·  Muse Glimmer 1.5  ·  loading locally  ·  {Path.cwd()}", file=sys.stderr)
     with running() as port:
         guidance = SAFETY + WORKFLOW + (ULTRA if args.mode == "ultra" else "")
+        if not headless and not args.ergo:
+            guidance += local_memory.context()
         if args.ergo:
             guidance = guidance.replace("Keep every model call local.", "Use local inference by default.")
             guidance = guidance.replace("another model,", "other unapproved models,")
@@ -295,9 +348,9 @@ def benchmark():
 def doctor(args, skills, roles):
     from media import FFMPEG, FFPROBE
     from speech import WHISPER, MODEL as SPEECH_MODEL, _verify
-    print("Icarus 2.0 · Glimmer 1.5 30B · Metal INT4 + vision · 32768 tokens")
+    print(f"Icarus {VERSION} · Glimmer 1.5 30B · Metal INT4 + vision · 32768 tokens")
     print(f"{len(skills)} skills, {len(roles)} roles. user workflows at {CONFIG}")
-    for exe in [CLIENT, SERVER, CHROME, ROOT / "mac_mcp.py", Path("/opt/homebrew/bin/node")]:
+    for exe in [CLIENT, SERVER, CHROME, ROOT / "mac_mcp.py", ROOT / "web_mcp.py", ROOT / "chrome_host.py", Path("/opt/homebrew/bin/node")]:
         if not exe.is_file():
             raise RuntimeError(f"Missing {exe}")
     from mac_mcp import mac_status
@@ -314,13 +367,22 @@ def doctor(args, skills, roles):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="icarus", description="Local Icarus 2.0 · Muse Glimmer 1.5 on this Mac.")
+    parser = argparse.ArgumentParser(prog="icarus", description=f"Local Icarus {VERSION} · Muse Glimmer 1.5 on this Mac.")
     parser.add_argument("-C", "--directory", type=Path, help="workspace (defaults to cwd, private workspace at ~)")
     parser.add_argument("--ergo", action="store_true", help="enable optional, confirmed Ergo questions via Bedrock")
-    parser.add_argument("--computer", action="store_true", help="interactive Mac and isolated Chrome MCP")
+    parser.add_argument("--computer", action="store_true", help="supervised control of real Mac apps and signed-in Chrome")
+    parser.add_argument("--web", action="store_true", help="isolated public HTTPS browsing without desktop access")
+    parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--effort", choices=("low", "medium", "high", "xhigh"), default=None)
     subs = parser.add_subparsers(dest="mode")
     subs.add_parser("chat", help="interactive local session (default)")
+    subs.add_parser("update", help="check signed releases").add_argument("--apply", action="store_true", help="stage, test and activate compatible code")
+    subs.add_parser("rollback", help="restore the verified previous version")
+    subs.add_parser("mcp", help="list connectors or open one supervised session").add_argument("server", nargs="?")
+    chrome = subs.add_parser("chrome", help="configure the local Chrome extension host")
+    chrome.add_argument("operation", choices=["install", "status", "remove"])
+    local_memory.add_parser(subs)
+    subs.add_parser("learn", help="quick local chat with reviewable preference suggestions")
     subs.add_parser("quick", help="fast streaming local chat, no tools or saved transcripts")
     subs.add_parser("benchmark", help="time three fixed, locally checked generations")
     for mode, help_text in [("video", "analyze local video with scene checks and optional speech"),
@@ -358,14 +420,33 @@ def main():
     args = parser.parse_args()
     if args.directory:
         os.chdir(args.directory.expanduser())
+    if args.web and (args.computer or args.ergo):
+        parser.error("Web, computer and Ergo access require separate sessions")
+    if (args.web or args.computer) and args.mode not in {None, "chat", "ultra"}:
+        parser.error("Use web or computer mode interactively. These sessions have no saved history")
     if args.ergo and not os.environ.get("ICARUS_BEDROCK_PROFILE"):
         parser.error("Set ICARUS_BEDROCK_PROFILE to an explicit named AWS profile for --ergo")
     if args.computer and args.ergo:
         parser.error("Use separate sessions for Ergo approvals and desktop controls")
     if (args.computer or args.ergo) and args.mode not in {None, "chat", "resume", "ultra"}:
         parser.error("Computer control and Ergo are interactive only")
-    args.effort = args.effort or {"quick": "low", "handoff": "low", "ultra": "high"}.get(args.mode, "medium")
-    if args.mode == "quick":
+    args.effort = args.effort or {"quick": "low", "learn": "low", "handoff": "low", "ultra": "high"}.get(args.mode, "medium")
+    if args.mode in {"update", "rollback"}:
+        import updater
+        return updater.run(apply=getattr(args, "apply", False), rollback=args.mode == "rollback")
+    if args.mode == "mcp":
+        import connectors
+        if not args.server:
+            print(*connectors.inventory(), sep="\n")
+            return
+        from companion import start
+        return start(False, SAFETY + WORKFLOW, args.effort, connector=args.server)
+    if args.mode == "chrome":
+        import chrome_install
+        return chrome_install.run(args.operation)
+    if args.mode == "memory":
+        return local_memory.run(args)
+    if args.mode in {"quick", "learn"}:
         return quick(args.effort)
     if args.mode == "benchmark":
         return benchmark()
@@ -374,7 +455,7 @@ def main():
         limit = 32 * 1024**2 if args.mode == "image" else MEDIA_LIMIT
         return analyze(args, attachment(args.file, limit))
     if args.mode == "ultra" and (args.check or args.edit or args.file):
-        if not args.edit or not args.check or args.computer or args.ergo:
+        if not args.edit or not args.check or args.computer or args.ergo or args.web:
             parser.error("The offline repair loop takes --edit and --check together without online tools")
         from ultra import repair
         return repair(get_task(args.prompt), [attachment(f) for f in args.edit], args.check,

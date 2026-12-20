@@ -26,6 +26,7 @@ class IcarusTests(unittest.TestCase):
                 skills, roles = cli.catalog()
             self.assertIn("deep-research", skills)
             self.assertIn("verification", skills)
+            self.assertIn("store-access", skills)
             self.assertIn("media-review", skills)
             self.assertIn("code-review-deep", skills)
             self.assertIn("work-coordinator", roles)
@@ -40,7 +41,7 @@ class IcarusTests(unittest.TestCase):
             agents.mkdir()
             skills.mkdir()
             (agents / "loop.md").symlink_to("loop.md")
-            (skills / "linked").symlink_to(cli.ROOT / "skills/deep-research")
+            (skills / "linked").symlink_to(cli.SOURCE_ROOT / "skills/deep-research")
             (skills / "dangling").mkdir()
             (skills / "dangling/SKILL.md").symlink_to("missing")
             valid, roles = cli.catalog()
@@ -65,7 +66,7 @@ class IcarusTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"ICARUS_BEDROCK_PROFILE": "test-profile"})
     def test_config_is_local(self):
-        for desktop, ergo, allowed in [(False, False, set()), (True, False, {"mac", "chrome"}),
+        for desktop, ergo, allowed in [(False, False, set()),
                                        (False, True, {"ergo"})]:
             cmd, env = terminal.launch(42831, {}, desktop, "medium", cli.SAFETY, ergo=ergo)
             cfg = json.loads(env["OPENCODE_CONFIG_CONTENT"])
@@ -79,6 +80,10 @@ class IcarusTests(unittest.TestCase):
             for action in ["integration.use", "provider.use"]:
                 self.assertEqual([(r["effect"], r["resource"]) for r in cfg["policies"]
                                   if r["action"] == action], [("deny", "*"), ("allow", "muse-inference")])
+
+    def test_no_opencode_desktop(self):
+        with self.assertRaises(ValueError):
+            terminal.config(42831, {}, True, "medium", "")
 
     def test_no_credential_inheritance(self):
         banned = {"AWS_PROFILE", "AWS_SECRET_ACCESS_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
@@ -183,7 +188,7 @@ class IcarusTests(unittest.TestCase):
             self.assertEqual([len(call.args[1]) for call in answer.call_args_list], [2, 4, 2])
 
     def test_unsupported_combination(self):
-        for args in [["--computer", "handoff"], ["--ergo", "exec"], ["--ergo", "--computer"]]:
+        for args in [["--web","--ergo"], ["--web","--computer"], ["--web","exec"], ["--computer","resume"], ["--computer", "handoff"], ["--ergo", "exec"], ["--ergo", "--computer"]]:
             with patch("sys.argv", ["icarus"] + args), contextlib.redirect_stderr(StringIO()), \
                  self.assertRaises(SystemExit) as status:
                 cli.main()

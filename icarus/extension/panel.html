@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Icarus Local</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header><svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#153e34"/><path fill="#ceff88" d="m5 10 13 7 13-7-13 17zm3-4 10 4 10-4-10 8z"/></svg><h1>Icarus</h1><span>ON DEVICE</span></header>
+<main>
+<section aria-label="Active tab"><div id="origin">Current tab</div><div id="status" role="status">Connect from the toolbar on an HTTPS page.</div></section>
+<label for="prompt">How can I help?</label>
+<textarea id="prompt" maxlength="3000" placeholder="Summarize the page, check a detail or ask me to click a control." rows="5"></textarea>
+<div class="shortcuts"><button id="summary">Summarize</button><button id="review">Find risks</button><button id="next">Next steps</button></div>
+<label class="option"><input id="vision" type="checkbox">Include a visible-tab screenshot once</label>
+<p>Only share a page you trust. Skip sign-in, health, payment and confidential pages. Screenshots may show private data.</p>
+<button class="primary" id="ask">Ask Icarus <span aria-hidden="true">↗</span></button>
+<section id="result" hidden><h2>Local response</h2><div id="answer" aria-live="polite"></div>
+<div id="proposal" hidden><h2>Review one action</h2><pre id="detail"></pre>
+<p>Check the destination and the effect. A click can submit or change data.</p>
+<div class="row"><button id="cancel">Cancel</button><button id="apply">Approve once</button></div></div></section>
+</main>
+<footer><button id="clear">Clear and disconnect</button><span>Muse Glimmer</span></footer>
+<script type="module" src="panel.js"></script>
+</body></html>
