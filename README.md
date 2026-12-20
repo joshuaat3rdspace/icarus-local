@@ -2,6 +2,8 @@
 
 **Setting up a new Mac?** Follow the [complete setup and LLM handoff guide](SETUP_FOR_AGENTS.md). It includes a copyable agent brief, first-run checks, a disposable coding task and troubleshooting.
 
+**Text Icarus from your iPhone.** The optional [iMessage setup and agent walkthrough](icarus/linq/SETUP.md) connects a single paired device through Linq. Ask follow-up questions, remember preferences, research public sources and approve specific actions from the same conversation. See the [phone commands and limits](icarus/linq/README.md). The Mac must be awake, online and logged in for messaging. Linq processes the texts. No phone configuration or accounts are included.
+
 Icarus runs [Meta Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) on an Apple silicon Mac. Start a conversation, ask a question about a local file, compare papers with page citations, review video and audio, or work on a project in the terminal. After setup, local inference works offline without a model API key.
 
 **Start with `icarus quick` for conversation or `icarus` for project work.** The project agent can read files and request permission to run commands or make changes. For browsing, choose a disposable Chrome profile, a side panel in your current tab or supervised control of real Mac apps. These are optional, as are external services.

@@ -8,6 +8,10 @@ Use this as a handoff for a setup assistant with Terminal access, or follow it y
 
 A web-only assistant can guide a human through these steps. It cannot inspect or configure a Mac without authorized local tools. Use a local terminal for any private content. Keep screens, credentials, customer records and real business data out of setup tests. On managed devices use the organization's approved software process.
 
+## Optional iMessage handoff
+
+Finish the base installation and verify local inference first. If the owner requests texting, use the [standalone iMessage walkthrough](icarus/linq/SETUP.md) from the current reviewed checkout. This separately installed add-on requires Node 22 or newer, an iPhone and Linq. The older v2.1.0 tag predates this add-on. The guide covers enrollment, a real phone check, approval replay tests, troubleshooting and revocation. Never copy another user's Keychain, agent configuration, project paths or pairing state.
+
 ## 1. Check the host before making changes
 
 Run in Terminal using native zsh or bash.

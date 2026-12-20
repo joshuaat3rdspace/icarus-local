@@ -22,6 +22,9 @@ For the full package lists and transitive dependencies, see the [Python requirem
 
 ## External programs and services
 
+- The [optional iMessage adapter](icarus/linq/SETUP.md) installs the [Linq CLI](https://github.com/linq-team/linq-cli/tree/v2.8.1) and dependencies from the [pinned npm lockfile](icarus/linq/client/package-lock.json). The Linq service requires a separate account and handles message data. Review its [privacy policy](https://linqapp.com/policies/privacy-policy) and current terms before enrollment.
+- Explicit public research may contact Wikipedia, Crossref, GDELT or the public HTTPS sites the owner names. Optional native integrations use Apple Mail and EventKit under their own macOS permissions.
+
 - macOS supplies the desktop APIs, shell utilities and permission controls. [uv](https://docs.astral.sh/uv/), [Python](https://www.python.org/), [Node.js](https://nodejs.org/), [npm](https://docs.npmjs.com/), and [Git](https://git-scm.com/) have separate installation and distribution terms.
 - Browser mode uses an existing [Google Chrome](https://www.google.com/chrome/) installation. Visited sites and connected applications can receive data.
 - [Claude Code](https://code.claude.com/docs/en/skills) and [Codex](https://developers.openai.com/codex/skills/) are optional skill hosts. Their account, privacy and billing policies apply to host conversations.

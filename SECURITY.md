@@ -1,5 +1,11 @@
 # Security
 
+## Optional iMessage adapter
+
+Read the [enrollment and recovery guide](icarus/linq/SETUP.md) before connecting a phone. The Mac receives provider-signed events, checks a single sender, device and thread, and accepts only explicit command types. A separate approval covers one specific action for five minutes and is consumed before use. A compromised phone, Mac or provider remains a risk. Linq handles content and can select another delivery protocol. Never send credentials or confidential data through this channel.
+
+Only the paired owner should be able to use the Mac account. Software running under that account could access the Keychain through the same interpreter. Review local tools and protect account access. For a lost phone, run `icarus-text pause` on the Mac immediately, revoke the dedicated Linq credential and check other active sessions. Redact all request IDs, message bodies, pairing details, relay URLs, addresses and tokens from reports.
+
 ## Report privately
 
 Use **Security → Report a vulnerability** on this repository. Include the affected revision, macOS version, observed behavior and a minimal reproduction using invented data. Keep access tokens, transcripts, private documents, account screenshots and configuration dumps out of issues. The current main branch is the supported development version.
