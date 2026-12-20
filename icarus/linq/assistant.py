@@ -11,6 +11,7 @@ import actions
 import brain
 import conversation
 import natural
+import profile_policy
 import worker
 
 HERE=Path(__file__).resolve().parent
@@ -156,7 +157,7 @@ def _memory(store,cmd,arg):
         return "Use a short, non-sensitive preference, with no instructions about permissions. Limit 16."
 
 
-def _talk(store,cmd,arg,text,safe,mid):
+def _talk(store,cmd,arg,text,safe,mid,*,owner_chat=False):
     skill=role=None
     question=text
     if cmd in ("skill","role"):
@@ -171,11 +172,28 @@ def _talk(store,cmd,arg,text,safe,mid):
     turns,activity=conversation.context(store,question)
     data=dict(preferences=[v[:500] for _,v in store.rows("note")],conversation=turns,
               question=question,activity=activity,review="")
+    reference=(profile_policy.reference(store,question)
+               if owner_chat and mid and not skill and not role else None)
+    if reference:
+        _,name,entry=reference
+        # Reconstruct just the relevant read from the approved source at its
+        # place in the dialogue. The source never becomes a persisted turn.
+        recent=conversation.recent(store)
+        index=next((i for i,x in enumerate(recent) if x["name"]!="chat"),None)
+        if index is None or recent[index]["name"]!=name or recent[index]["phase"]!="reply":
+            return "The conversation changed. Please ask again."
+        cut=max(0,len(turns)-index)
+        focus=dict(user="Earlier topic: "+conversation.LABELS[name]+".",
+                   assistant="From your reviewed profile: "+entry)
+        data["conversation"]=(turns[:cut]+[focus]+turns[cut:])[-6:]
+        data["activity"]=[s for s in activity if not s.startswith("Topic was ")]
     prompt=json.dumps(data,ensure_ascii=False)
     stop=lambda:not safe()
     answer=worker.generate(prompt,skill=skill,role=role,cancelled=stop,dialog=True,
                            effort="medium" if cmd=="ultra" else "low")
     if cmd=="ultra" and safe():
+        if reference and not profile_policy.current(store,reference):
+            return "Your profile changed while I was working. Please ask again."
         data["review"]=answer[:6500]
         answer=worker.generate(json.dumps(data,ensure_ascii=False),effort="medium",cancelled=stop,dialog=True)
     value=_clean_answer(answer)
@@ -191,6 +209,13 @@ def _talk(store,cmd,arg,text,safe,mid):
     if not value:
         return "I withheld a response that may contain sensitive details or an unverified action. Try a narrower question."
     if not safe(): raise RuntimeError("Cancelled")
+    if reference:
+        if not profile_policy.current(store,reference):
+            return "Your profile changed while I was working. Please ask again."
+        if reference[1]=="writing" and "avoid em dashes" in reference[2].lower():
+            value=re.sub(r"\s*—\s*",", ",value)
+        if reference[2].casefold() in value.casefold():
+            return value[:500]
     # Never retain web excerpts, tool results or tool authorizations as dialogue.
     store.put("turn",dict(user=question[:1000],assistant=value[:1500],mid=mid))
     return _page(store,value)
@@ -350,4 +375,4 @@ def _dispatch(store,row,p,text,safe,cmd,arg):
         if not arg:
             return "Your recent chat is active. Send your next question here, or run icarus thread on your Mac to continue it locally."
         text=arg
-    return _talk(store,cmd,arg,text,safe,row["mid"])
+    return _talk(store,cmd,arg,text,safe,row["mid"],owner_chat=True)

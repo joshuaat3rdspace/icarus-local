@@ -13,7 +13,7 @@ Use the [setup guide](SETUP.md) to pair one phone. For an existing installation,
 
 Open `icarus thread` in a private, interactive Terminal. It requires local authentication and the current pairing. No history is displayed on startup. Use `/last` for the latest shareable exchange, `/last 3` for up to three, `/more` for this window's reply, `/help` or `/exit`. Pairing changes end the session. Keep private material out of Terminal scrollback and the shared dialogue.
 
-The local window can check profile availability. A [local profile read](PROFILE.md#read-an-entry-only-on-the-mac) requires a new `READ` confirmation and Mac authentication. The result stays out of chat. This window cannot send email, run phone actions or consume a phone approval. Use the original phone thread for that decision.
+The local window can check profile availability. Each [local profile read](PROFILE.md#read-an-entry-only-on-the-mac) requires `READ` and Mac authentication, even with [direct phone answers](PROFILE.md#optional-direct-answers-on-the-phone) enabled. Neither lookup adds the entry to shared conversation history. A phone answer still passes through Linq and can remain in Messages. The local window cannot send email, run phone actions or consume a phone approval. Use the original phone thread for that decision.
 
 ## Verify continuity with harmless text
 
@@ -43,7 +43,7 @@ Record failures separately for local generation, shared context, phone delivery 
 
 * The pairing stores up to 24 encrypted dialogue turns for up to a day. Each turn keeps at most 1,000 characters of the question and 1,500 of the answer. Long replies and earlier exchanges may be incomplete.
 * The model gets up to six recent eligible exchanges. It can also receive up to four short excerpts from older owner messages selected for goals, corrections or overlap with the question. This is bounded recall. Restate an important constraint when accuracy matters.
-* The bridge keeps up to eight topic records for 30 minutes to interpret short follow-ups. Topic labels and outcome summaries can guide a reply. The bridge does not insert tool reports, approval IDs or retrieved profile entries into chat prompts. Anything you type back into ordinary chat can become context.
+* The bridge keeps up to eight topic records for 30 minutes to interpret short follow-ups. Topic labels and outcome summaries can guide a reply. Tool reports and approval IDs stay out of chat prompts. With direct profile answers enabled, a related phone follow-up can use the most recently selected entry from the reviewed profile. The lookup itself stays out of saved chat turns. Generated replies may reflect that entry. Anything you type back into ordinary chat can become context.
 * Saved phone preferences are separate. Text `memories` to inspect them. Text `clear chat` **only if you want to delete the shared conversation, topic context and remaining reply pages**. It leaves preferences, reports and open approvals in place. Use `pending` and a matching `DENY ID` to cancel a request. Clearing chat cannot erase messages already delivered through Linq.
 * A safe multiline paste can be flattened for conversation. It cannot trigger a tool or approve an action. Send commands on their own line. Malformed control phrases may be rejected without a reply. Never include secrets, sign-in codes or payment instructions.
 

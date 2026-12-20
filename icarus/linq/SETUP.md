@@ -147,7 +147,11 @@ icarus-text remove-project icarus
 
 ### A reviewed phone profile
 
-Follow [the profile walkthrough](PROFILE.md) to create a separate, owner-only `~/.config/icarus/phone-profile.json`. Use only non-sensitive sample preferences. In private Terminal, run `icarus-text profile-enable`, read every entry, type `ENABLE` and authenticate. Text `profile writing` and approve only if the requested topic is correct. Verify that just the selected entry arrived verbatim. Run `icarus-text profile-disable` and verify a new lookup cannot return it. Re-enable only after reviewing the entries again. The plaintext source stays on the Mac, separate from encrypted phone conversations and normal CLI memory.
+Follow [the profile walkthrough](PROFILE.md) to create a separate, owner-only `~/.config/icarus/phone-profile.json`. Use only non-sensitive sample preferences. In a private Terminal, run `icarus-text profile-enable`, read every entry, type `ENABLE` and authenticate. Text `profile writing` and approve only if the requested topic is correct. Verify that just the selected entry arrived verbatim. The plaintext source stays on the Mac, separate from encrypted phone conversations and normal CLI memory.
+
+By default every lookup needs confirmation. For [direct answers](PROFILE.md#optional-direct-answers-on-the-phone) through Linq, the owner must run `icarus-text profile-direct` locally, review the disclosure, type `DIRECT` and authenticate. This covers all enabled writing, work and decisions entries in the paired one-to-one chat, one topic per explicit request. For related follow-ups, local Muse can use the selected entry. Generated replies can enter the shared chat history. To restore individual approvals, run `icarus-text profile-confirm` and authenticate on the Mac. Other action approvals stay unchanged.
+
+To test full revocation, run `icarus-text profile-disable` and verify a new lookup cannot return an entry. Re-enabling or pairing again requires another local review and a fresh opt-in for direct answers.
 
 ### Calendar and Mail
 
@@ -269,6 +273,8 @@ icarus-text check
 ```
 
 Wait for the listener to be ready. Check active pairing, exactly one subscription, a fresh answer on the phone and [continuity in Terminal](CONVERSATION.md#verify-continuity-with-harmless-text). An old receipt cannot verify the upgraded path.
+
+If the owner enabled a non-sensitive writing entry, text `What my writing style is` from the paired phone after the upgrade. Expect a preview by default or just the reviewed entry if direct answers are enabled. Verify the result on the phone without copying it into the handoff.
 
 ### Roll back a source upgrade
 

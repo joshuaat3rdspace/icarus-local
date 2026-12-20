@@ -40,12 +40,12 @@ _HELP = re.compile(
     r"(?:show|tell) me (?:what you can do|your capabilities)|profile help|"
     r"what can you do with my profile")
 _TOPIC = {
-    "writing": re.compile(r"writing(?: style| preferences| voice| tone)?|tone(?: of voice)?|voice|"
-                          r"communication style|how i (?:(?:like|prefer) to )?(?:write|communicate)|"
+    "writing": re.compile(r"writing(?: style| preferences| voice| tone)?|(?:preferred )?tone(?: of voice)?|voice|"
+                          r"communication style|style of writing|how i (?:(?:like|prefer) to )?(?:write|communicate)|"
                           r"the way i write"),
-    "work": re.compile(r"work(?:ing)?(?: style| habits| preferences| process)?|workflow|"
+    "work": re.compile(r"work(?:ing)?(?: style| habits| preferences| process| rules)?|workflow|standing rules|"
                        r"how i (?:(?:like|prefer) to )?work|the way i work"),
-    "decisions": re.compile(r"decisions?|decision(?:[- ]making)?(?: style| rules| process| preferences| criteria)?|"
+    "decisions": re.compile(r"(?:standing )?decisions?|decision(?:[- ]making)?(?: style| rules| process| preferences| criteria)?|"
                             r"how i (?:(?:like|prefer) to )?(?:decide|make decisions)|the way i make decisions"),
 }
 _QUESTIONS = {
@@ -61,9 +61,11 @@ _LOOKUP = re.compile(
 _SOURCE = re.compile(rf"^(?:based on|according to|from|in|using) {_PROFILE}[,:]? |"
                      rf" (?:based on|according to|from|in) {_PROFILE}$")
 _ASK = re.compile(
-    r"(?:(?:what(?: is|'s| are)|show me|tell me about|describe|remind me of) my |"
+    r"(?:(?:what(?: is|'s| are| about)|how about|show me|tell me about|describe|remind me of) my |"
     r"what (?:do you know|can you tell me|do you remember) about (?:my )?|"
     r"tell me (?:about )?(?=how i )|remind me (?=how i ))(.+)")
+_INDIRECT = re.compile(r"(?:(?:tell me|remind me|do you (?:know|remember)|explain) )?"
+                       r"what my (.+?) (?:is|are)(?: like)?")
 _HOW = re.compile(r"how do i ((?:(?:like|prefer) to )?(?:work|write|communicate|decide|make decisions))")
 _GENERAL = re.compile(r"what (?:do you know|can you tell me|do you remember) about (?:me|my profile)|"
                       r"(?:show me|what are) my (?:saved |reviewed )?profile (?:entries|preferences)|"
@@ -85,11 +87,12 @@ def _words(text):
     value = re.sub(r"^(?:(?:hey )?icarus[,!:]? )?(?:and |so,? )?(?:please,? )?"
                    r"(?:(?:could|would|can|will) you )?(?:please,? )?",
                    "", value)
-    return re.sub(r"(?:,? please)?[?.!]*$", "", value)
+    return re.sub(r"(?:,? again)?(?:,? please)?[?.!]*$", "", value)
 
 
 def _entry(words):
-    words = words.removeprefix("my ").removesuffix(" is").removesuffix(" entry")
+    words = words.removeprefix("my ").removesuffix(" like").removesuffix(" is").removesuffix(" are")
+    words = words.removesuffix(" entry")
     return next((name for name, pattern in _TOPIC.items() if pattern.fullmatch(words)), None)
 
 
@@ -117,7 +120,7 @@ def _classify(text):
     if match := _LOOKUP.fullmatch(words):
         return "lookup", _entry(match[1] or "")
     subject = _SOURCE.sub("", words)
-    if match := _ASK.fullmatch(subject):
+    if match := _ASK.fullmatch(subject) or _INDIRECT.fullmatch(subject):
         name = _entry(match[1])
         return ("lookup" if name or subject != words else None), name
     if match := _HOW.fullmatch(subject):
@@ -240,13 +243,26 @@ def _revision(sealed, record, topic):
 
 def _verified(store, topic=None):
     """Check metadata before phone approval without opening the profile itself."""
-    _, sealed = _read(PIN)
-    record = json.loads(store.box.cipher.decrypt(sealed[:12], sealed[12:], _aad(store)))
-    _require(_inspect(PROFILE) == record["identity"])
-    return record, _revision(sealed, record, topic)
+    _require(store is not None and getattr(store, "session", None))
+    with store.transaction():
+        _, sealed = _read(PIN)
+        record = json.loads(store.box.cipher.decrypt(sealed[:12], sealed[12:], _aad(store)))
+        _require(_inspect(PROFILE) == record["identity"])
+        revision = hashlib.sha256(sealed).hexdigest() if topic is None else _revision(sealed, record, topic)
+        return record, revision
+
+
+def direct_revision(store):
+    """Bind separate direct-answer consent to this pairing's authenticated enrollment."""
+    try:
+        return _verified(store)[1]
+    except (InvalidTag, OSError, RuntimeError) as exc:
+        raise ValueError("Profile unavailable") from exc
 
 
 def route(store, row, kind, question, catalog, control):
+    import profile_policy
+
     if kind == "help":
         return ("I can draft replies, check connected mail or calendars and review registered projects. "
                 "Sending mail or running tests needs confirmation. Hands-on browser and computer tasks "
@@ -260,25 +276,54 @@ def route(store, row, kind, question, catalog, control):
     if kind == "status":
         try:
             record, _ = _verified(store)
+            direct = profile_policy.enabled(store)
         except (OSError, ValueError, RuntimeError, InvalidTag):
             return MISSING
         enabled = [name for name in TOPICS if name in record["topics"]]
+        if direct:
+            choices = enabled[0] if len(enabled) == 1 else ", ".join(enabled[:-1]) + " or " + enabled[-1]
+            return f"Yes. I can answer directly by phone about {choices}."
         if len(enabled) == 1:
             return f"Yes. I can share your reviewed {enabled[0]} entry with your approval."
         choices = ", ".join(enabled[:-1]) + " or " + enabled[-1]
         return f"Yes. I can share one reviewed entry with your approval. Which would you like, {choices}?"
-    name = topic(question)
-    if kind != "lookup" or not name or control.search(question) or not worker.permitted(question):
+    intent_kind, name = _classify(question)
+    if kind != "lookup" or intent_kind != "lookup" or not name or control.search(question) or not worker.permitted(question):
         return HINT
+    if row is None:
+        return MISSING
     try:
         record, revision = _verified(store, name)
+        if name not in record["topics"]:
+            return f"The {name} entry is not enabled on this Mac."
+        spec = dict(topic=name, revision=revision, record=record)
+        if profile_policy.enabled(store):
+            # Check both the grant and the exact approved enrollment on either
+            # side of the read. Re-enabling identical text creates a new pin.
+            def cancelled():
+                return not profile_policy.enabled(store) or _verified(store, name) != (record, revision)
+
+            if _verified(store, name) != (record, revision):
+                return MISSING
+            answer = execute(spec, cancelled)
+            prefix = f"Profile ({name}). "
+            if not answer.startswith(prefix):
+                return MISSING
+            return profile_policy.answer(store, row, name, answer[len(prefix):])
     except (OSError, ValueError, RuntimeError, InvalidTag):
         return MISSING
-    if name not in record["topics"]:
-        return f"The {name} entry is not enabled on this Mac."
-    return actions.propose(store, row, "brain", dict(topic=name, revision=revision, record=record),
+    return actions.propose(store, row, "brain", spec,
                            f"Send your full reviewed {name} entry from this Mac to this chat through Linq? "
                            "Up to 300 characters, verbatim.")
+
+
+def reference_value(store, name):
+    """Reopen only the enrolled topic for a related request in direct mode."""
+    spec = local_request(store, name)
+    answer = execute(spec, lambda: False)
+    prefix = f"Profile ({name}). "
+    _require(answer.startswith(prefix))
+    return answer[len(prefix):]
 
 
 def local_request(store, name):
@@ -293,7 +338,7 @@ def local_request(store, name):
 
 
 def execute(spec, cancelled):
-    """After a single phone approval or separate, authenticated local consent."""
+    """Read one reviewed field after the applicable authenticated consent."""
     if cancelled():
         raise ValueError("Cancelled")
     try:

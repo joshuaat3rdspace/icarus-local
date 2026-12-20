@@ -4,6 +4,8 @@
 
 **Continue a conversation between iPhone and Mac.** Follow the [iMessage setup walkthrough](icarus/linq/SETUP.md) to pair one phone through Linq. Ask about your calendar, use a skill or review a project. Run [`icarus thread`](icarus/linq/CONVERSATION.md) in a private Terminal to continue the same conversation locally. Its replies stay in Terminal, but later phone replies can use that context. Texting requires an awake, online Mac with the owner logged in. Linq handles the messages. See [phone examples and approvals](icarus/linq/README.md) and the optional [reviewed profile](icarus/linq/PROFILE.md).
 
+Profile lookups require confirmation by default. The owner can enable [direct answers on the paired phone](icarus/linq/PROFILE.md#optional-direct-answers-on-the-phone) for all reviewed topics. Each request returns one entry through Linq. Other approvals stay in place.
+
 **Already paired?** [Upgrade the CLI and phone adapter together](icarus/linq/SETUP.md#8-upgrade-and-hand-back). The original `v2.1.0` tag lacks the conversation features. Check the installed commands even if the version label looks familiar.
 
 Icarus runs [Meta Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) on an Apple silicon Mac. Start a conversation, ask a question about a local file, compare papers with page citations, review video and audio, or work on a project in the terminal. After setup, local inference works offline without a model API key.

@@ -2,7 +2,7 @@
 
 Icarus can return one short, reviewed preference to the owner of a paired iMessage thread. This feature starts **off**. Follow the [messaging setup](SETUP.md) first and confirm that the paired phone can receive a reply.
 
-The owner chooses the exact words that may leave the Mac. An approved lookup returns one entry verbatim through Linq. It never calls a model or reads a project, the general memory store, an address book or a live document. The computer needs an internet connection for iMessage delivery. Treat both the message thread and the relay as places where a copy of the answer can remain.
+The owner chooses the exact words that may leave the Mac. By default, you confirm each lookup before Icarus sends one entry verbatim through Linq. You can opt in to [direct answers](#optional-direct-answers-on-the-phone). A lookup itself uses no model, project, general memory store, address book or live document. The computer needs an internet connection for iMessage delivery. Treat both the message thread and the relay as places where a copy of the answer can remain.
 
 ## Prepare a small, separate profile
 
@@ -40,13 +40,26 @@ Edit this example locally before enabling it. You may omit any of the three fiel
 4. Verify the topic, destination and disclosure. Send the exact `DENY` phrase shown to cancel or the exact `APPROVE` phrase to release it. A new request needs a new approval. An expired, repeated or unrelated confirmation cannot grant access.
 5. Verify that only the selected entry arrived. Try denying another request and check that no entry follows.
 
-If you ask about access and a specific topic together, try `You should have access now. What does my profile say about my writing style?`. Expect the writing preview. An unclear request such as `What's in my profile?` should prompt for a topic. A reminder like `I already asked you` cannot approve disclosure. After changing topics, use a complete question. Profile contents stay out of [shared conversation history](CONVERSATION.md) unless you type them back into ordinary chat yourself.
+If you ask about access and a specific topic together, try `You should have access now. What does my profile say about my writing style?`. Expect the writing preview. An unclear request such as `What's in my profile?` should prompt for a topic. A reminder like `I already asked you` cannot approve disclosure. After changing topics, use a complete question. The lookup itself stays out of [shared conversation history](CONVERSATION.md). Generated replies to follow-ups and text you type can enter that history.
 
 The public commands use “profile” and “my profile.” A custom workspace name does not grant access. To bring over a private workflow, manually rewrite a few non-sensitive preferences into the three supported entries. A message cannot choose a file, point to a folder or add a field.
 
+## Optional direct answers on the phone
+
+This setting covers **every enabled, reviewed topic** among writing, work and decisions. Someone controlling the paired phone could request each entry without another preview. Leave individual confirmations on if any entry should require a fresh decision.
+
+1. After `icarus-text profile-enable`, run `icarus-text profile-direct` in a private Terminal on the Mac. Review the disclosure, type `DIRECT` and authenticate locally. A text cannot change this setting.
+2. Text `Do you have access to my profile?` from the paired device in the original one-to-one iMessage thread. Check that the reply lists the topics available for direct answers. Each lookup still requires an explicit request for one topic.
+3. With writing enabled, text `What my writing style is`. Expect just the reviewed writing entry through Linq without an approval prompt.
+4. To restore individual approvals, run `icarus-text profile-confirm` on the Mac and authenticate. Repeat the same question and verify a preview appears. Deny it to finish the test without sending the entry again.
+
+To test a follow-up, after step 3 ask `Give me two examples of how I would tell the team a project is delayed until Tuesday.` Then try `Make the second one warmer`, `Actually use the first one and add a quick thanks` and `Why does that sound like me?` Check the date, selected draft and reasoning against your writing preference.
+
+In direct mode, local Muse can use the last selected entry for a related follow-up on the phone, such as an example or revision. This is limited to the recent topic window, up to six topic records within 30 minutes. The adapter checks the current enrollment again before using that entry. It does not save the lookup as a chat turn. Generated drafts and explanations can reflect the entry and become part of the shared conversation. They can also be wrong. Re-pairing or running `icarus-text profile-enable` again requires a fresh direct opt-in. Other actions retain their approval requirements.
+
 ## Read an entry only on the Mac
 
-In a private Terminal, run `icarus thread` and authenticate. Ask `Do you have access to my profile?`, then `What does my profile say about my writing style?` if writing is enabled. Check the requested topic. Press Return to decline, or type `READ` and complete the separate Mac authentication for this one lookup. The entry appears in Terminal. It is excluded from shared dialogue and is not messaged to the phone. Terminal scrollback may still show it. Closing a window does not erase recordings or screenshots.
+In a private Terminal, run `icarus thread` and authenticate. Ask `Do you have access to my profile?`, then `What does my profile say about my writing style?` if writing is enabled. Check the requested topic. Press Return to decline, or type `READ` and complete the separate Mac authentication for this one lookup, even if direct phone answers are on. The entry appears in Terminal. It is excluded from shared dialogue and is not messaged to the phone. Terminal scrollback may still show it. Closing a window does not erase recordings or screenshots.
 
 ## Update, disable or move to a new Mac
 

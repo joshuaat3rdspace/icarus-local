@@ -15,7 +15,7 @@ Messages pass through Linq. Keep credentials, sign-in codes, payment instruction
 
 ## Try it from the paired phone
 
-Short follow-ups work in context. Follow `calendar today` with `And tomorrow?`. After a profile status check, ask `My writing style` to request a preview. During a matching preview, `Why?` or `I already asked you` can bring back the explanation. A casual `yes` never grants permission. See [how context expires and what is shared](CONVERSATION.md).
+Short follow-ups work in context. Follow `calendar today` with `And tomorrow?`. After a profile status check, ask `My writing style` for the reviewed writing entry. By default, you get a preview first. During a matching preview, `Why?` or `I already asked you` can bring back the explanation. A casual `yes` never grants permission. See [how context expires and what is shared](CONVERSATION.md).
 
 | Text to send | What happens |
 | --- | --- |
@@ -26,7 +26,8 @@ Short follow-ups work in context. Follow `calendar today` with `And tomorrow?`. 
 | `ultra Compare the two options I gave you and check your reasoning.` | Runs a draft and a second local pass with the same question and context. No web access or tool calls in this step. |
 | `Can you list my skills?`, `skills` or `roles` | Lists the installed workflows. Use `skill NAME TASK` or `role NAME TASK` with an exact listed name. |
 | `Use the deep-research skill to plan a study of urban shade.` or `Ask the finance analyst to compare monthly and annual pricing.` | Applies workflow guidance to a local answer. Neither request contacts anyone or starts a web search. |
-| `Do you have access to my profile?` | Checks optional [profile enrollment](PROFILE.md). Disabled by default. Once enabled, `profile writing`, `profile work` and `profile decisions` each request approval to return one reviewed entry verbatim. |
+| `Do you have access to my profile?` | Checks optional [profile enrollment](PROFILE.md). Disabled by default. |
+| `What my writing style is`, `profile work` or `profile decisions` | Requests one enabled entry verbatim through Linq. Each lookup needs approval unless the owner enabled [direct answers](PROFILE.md#optional-direct-answers-on-the-phone) locally for all reviewed topics. |
 | `research When did Voyager 1 launch? https://science.nasa.gov/mission/voyager/voyager-1/` | Retrieves up to three explicit clean HTTPS pages. Without URLs, public keywords may go to Wikipedia, Crossref and GDELT. Only this query is used. Check the named sources independently. |
 | `share The group is meeting at noon. Bring lunch.` | Summarizes selected text in isolation. No tools, saving as a conversation or automatic forwarding. |
 | `When am I free tomorrow?`, `calendar today` or `calendar YYYY-MM-DD` | After Mac authorization, returns event counts and open blocks of at least 30 minutes between 09:00 and 17:00. Dates must be within 365 days. `calendar design` searches titles over 30 days. |

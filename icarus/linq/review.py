@@ -7,7 +7,7 @@ import sys
 
 from phone_store import Locker,project_identity
 
-LOCAL=("inbox","thread","review","report","allow-project","remove-project","dismiss","authorize-calendar",
+LOCAL=("inbox","thread","profile-direct","profile-confirm","review","report","allow-project","remove-project","dismiss","authorize-calendar",
        "authorize-mail","mail-sender","profile-enable","profile-disable","bedrock-profile")
 ROOT=Path.home()/".local/share/icarus/linq"
 
@@ -55,7 +55,7 @@ def local(action,args,box):
     if not sys.stdin.isatty() or not sys.stdout.isatty(): raise ValueError("Use Terminal on the paired Mac")
     expected={"inbox":0,"allow-project":2,"authorize-calendar":0,"authorize-mail":0,
               "profile-enable":0,"profile-disable":0}
-    if action=="thread": expected["thread"]=0
+    expected.update({"thread":0,"profile-direct":0,"profile-confirm":0})
     if len(args)!=expected.get(action,1): raise ValueError("Check arguments in the messaging guide.")
     if action.startswith("authorize-") or action=="mail-sender":
         import organizer
@@ -65,6 +65,10 @@ def local(action,args,box):
         print(organizer.set_sender(args[0]) if action=="mail-sender" else organizer.authorize(action[10:]))
         return
     store=Locker(box,box.get("pairing"))
+    if action in ("profile-direct","profile-confirm"):
+        import profile_policy
+        print(profile_policy.configure(action,store,authenticate))
+        return
     if action=="thread":
         import thread_chat
         import worker

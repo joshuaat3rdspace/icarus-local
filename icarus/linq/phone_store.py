@@ -10,7 +10,8 @@ ID = re.compile(r"[a-f0-9]{10}")
 ALIAS = re.compile(r"[a-z][a-z0-9_-]{0,29}")
 DAY = 86400
 KINDS = {"turn":(24, DAY), "topic":(8, 1800), "note":(16, 0), "report":(12, DAY), "review":(8, 1800),
-         "page":(1, 1800), "project":(16, 0), "confirm":(4, 300), "bedrock":(1, 0)}
+         "page":(1, 1800), "project":(16, 0), "confirm":(4, 300), "bedrock":(1, 0),
+         "profile_grant":(1, 0)}
 
 
 class Locker:

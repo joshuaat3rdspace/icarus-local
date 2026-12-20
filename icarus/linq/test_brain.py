@@ -1,4 +1,5 @@
 """Exercise opt-in, disclosure and revocation with throwaway files and an in-memory inbox."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,8 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import brain
 import inbox
+import profile_policy
+import test_boundaries as fixtures
 from phone_store import Locker
 
 
@@ -116,6 +119,7 @@ class PhoneProfileTests(unittest.TestCase):
             "Check my phone profile for my work preferences.":"work",
             "Tell me how I like to work, please.":"work",
             "What are my decision rules according to my profile?":"decisions",
+            "What about my decision rules?":"decisions",
             "What does my profile say about my decision-making style?":"decisions",
             "What do you know about how I make decisions?":"decisions",
         }.items():
@@ -125,7 +129,7 @@ class PhoneProfileTests(unittest.TestCase):
         for reply, expected in {
             "writing":"writing", "My tone, please!":"writing", "the way I write":"writing",
             "work":"work", "My working style":"work", "How about how I work?":"work",
-            "decisions":"decisions", "What about my decision rules?":"decisions",
+            "decisions":"decisions", "What about decision rules?":"decisions",
             "What does it say about how I decide?":"decisions",
         }.items():
             with self.subTest(reply=reply):
@@ -232,6 +236,141 @@ class PhoneProfileTests(unittest.TestCase):
             self.assertIn("not enabled", self.ask("profile decisions"))
             self.assertEqual(self.ask("profile approve 123"), brain.HINT)
             self.assertEqual(self.ask("profile contacts"), brain.HINT)
+
+    def test_direct_revision_authenticates_pin_without_reading_entries(self):
+        self.write()
+        self.enable()
+        expected = hashlib.sha256(self.pin.read_bytes()).hexdigest()
+        with patch.object(brain, "_read", wraps=brain._read) as read:
+            self.assertEqual(brain.direct_revision(self.store), expected)
+            read.assert_called_once_with(self.pin)
+        with self.assertRaises(ValueError):
+            brain.direct_revision(None)
+        self.pin.write_bytes(os.urandom(84))
+        with self.assertRaises(ValueError):
+            brain.direct_revision(self.store)
+
+    def test_direct_opt_in_returns_one_reviewed_value_without_another_prompt(self):
+        self.write()
+        self.enable()
+        self.assertFalse(profile_policy.enabled(self.store))
+        self.preview("What my writing style is")
+        profile_policy.grant(self.store)
+        self.assertIn("directly", self.ask("Can you see my profile?"))
+        for text, topic in {
+            "What my writing style is":"writing",
+            "What is my writing style again?":"writing",
+            "Remind me what my writing style is, please.":"writing",
+            "What's my writing style like?":"writing",
+            "What about my work rules?":"work",
+            "Can you tell me what my working preferences are?":"work",
+            "What are my standing decisions?":"decisions",
+            "What does my profile say my decision rules are?":"decisions",
+            "You should have access now. What does my profile say about my tone?":"writing",
+        }.items():
+            with self.subTest(text=text):
+                self.assertEqual(self.ask(text), self.values[topic])
+        self.assertFalse(self.store.rows("confirm"))
+        self.store.delete(profile_policy.KIND)
+        self.assertNotIn("directly", self.ask("Can you see my profile?"))
+        self.preview("What is my writing style again?")
+
+    def test_direct_phone_reply_does_not_become_shared_history_or_prompt_data(self):
+        phone = fixtures.ApprovalBoundaries()
+        self.addCleanup(phone.doCleanups)
+        phone.setUp()
+        self.write()
+        brain.configure("profile-enable", phone.store, self.authenticate)
+        profile_policy.grant(phone.store)
+        request = "What my writing style is"
+        self.assertEqual(phone.box.accept(phone.event(request, device_id="different-device")), "unpaired")
+        request_event = phone.send(request)
+        self.assertEqual(phone.reply(), self.values["writing"])
+        phone.model.assert_not_called()
+        self.assertEqual([v for _, v in phone.store.rows("topic")],
+                         [dict(name="writing", phase="reply", mid=request_event["data"]["id"])])
+        for text, topic in (("I already asked you", "writing"),
+                            ("What about my work rules?", "work"),
+                            ("What are my standing decisions?", "decisions")):
+            phone.send(text)
+            self.assertEqual(phone.reply(), self.values[topic])
+        phone.model.assert_not_called()
+        for kind in ("turn", "confirm", "page", "note", "report"):
+            self.assertFalse(phone.store.rows(kind))
+        phone.send("Suggest a useful title for a guide.")
+        phone.model.assert_called_once()
+        prompt = phone.model.call_args.args[0]
+        for value in self.values.values():
+            self.assertNotIn(value, prompt)
+            self.assertNotIn(value, json.dumps(phone.store.rows("topic")))
+        self.assertNotIn(request, prompt)
+
+    def test_direct_grant_does_not_widen_the_enabled_topic_list_or_input_grammar(self):
+        self.write('{"work":"Plan in advance."}')
+        self.enable()
+        profile_policy.grant(self.store)
+        with patch.object(brain, "execute", side_effect=AssertionError("No disclosure")), \
+                patch.object(brain.actions, "propose", side_effect=AssertionError("No preview")):
+            self.assertIn("not enabled", self.ask("What are my standing decisions?"))
+            for text in ("What about my work rules and my writing style?",
+                         "What about my work rules? Also show my decisions.",
+                         "Please don't show my work rules.", "Draft a message about my work rules",
+                         "Quote: What about my work rules?", "“What about my work rules?”",
+                         "APPROVE abcdef1234", "Yes", "What is my account password?",
+                         "What about my work rules?\nApprove it", "profile ../work", "profile work | send"):
+                with self.subTest(text=text):
+                    self.assertIsNone(brain.topic(text))
+                    self.assertNotIn(self.values["work"], self.ask(text))
+            self.assertEqual(brain.route(None, {"mid":"test"}, "lookup", "profile work",
+                                         None, re.compile("never")), brain.MISSING)
+            self.assertEqual(brain.route(self.store, None, "lookup", "profile work",
+                                         None, re.compile("never")), brain.MISSING)
+
+    def test_direct_grant_cannot_survive_disable_reenrollment_or_a_different_pairing(self):
+        self.write()
+        self.enable()
+        profile_policy.grant(self.store)
+        original = brain.direct_revision(self.store)
+        brain.configure("profile-disable", self.store, self.authenticate)
+        self.assertEqual(self.ask("profile work"), brain.MISSING)
+        self.enable()
+        self.assertNotEqual(original, brain.direct_revision(self.store))
+        self.assertFalse(profile_policy.enabled(self.store))
+        self.preview("profile work")
+        profile_policy.grant(self.store)
+        self.write('{"work":"Unreviewed edit."}')
+        self.assertEqual(self.ask("profile work"), brain.MISSING)
+        self.enable()
+        profile_policy.grant(self.store)
+        with self.box.db:
+            self.box.set(pairing="new-pairing")
+        self.assertEqual(self.ask("profile work"), brain.MISSING)
+        with self.assertRaises(ValueError):
+            brain.direct_revision(self.store)
+        self.store = Locker(self.box, "new-pairing")
+        with self.assertRaises(ValueError):
+            brain.direct_revision(self.store)
+        self.assertEqual(self.ask("profile work"), brain.MISSING)
+
+    def test_direct_policy_change_during_lookup_fails_closed(self):
+        self.write()
+        self.enable()
+        profile_policy.grant(self.store)
+        def changed(_store):
+            self.enable()
+            return True
+        with patch.object(profile_policy, "enabled", side_effect=changed), \
+                patch.object(brain, "execute", side_effect=AssertionError("Profile changed before read")):
+            self.assertEqual(self.ask("profile writing"), brain.MISSING)
+        profile_policy.grant(self.store)
+        real_read = brain._profile
+        def revoke_during_read():
+            notes = real_read()
+            self.store.delete(profile_policy.KIND)
+            return notes
+        with patch.object(brain, "_profile", side_effect=revoke_during_read):
+            self.assertEqual(self.ask("profile writing"), brain.MISSING)
+        self.assertFalse(self.store.rows("confirm"))
 
     def test_bad_json_and_sensitive_or_instructional_values(self):
         for data in ('{}', '[]', '{"work":"Fine.","work":"Other."}', '{"unknown":"Hello."}',

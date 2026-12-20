@@ -200,6 +200,10 @@ def followup(store,cmd,arg,text):
             return "reminder","I already processed a decision about "+LABELS[name]+". I won't repeat the action. Check the result in our earlier message."
         if phase=="review":
             return "reminder","That task needs your review on the Mac. The earlier message has the request ID. No phone reply can approve a different action."
+        if name in ("writing","work","decisions") and phase=="reply" and repair and not all_pending:
+            import profile_policy
+            if profile_policy.enabled(store):
+                return "lookup",brain.question(name)
         if name in PROFILE and repair:
             return "reminder","I answered the access question and missed what you wanted. Was it your writing style, work preferences or standing decisions?"
         if name in PROFILE and yes:
