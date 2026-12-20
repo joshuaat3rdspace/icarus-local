@@ -248,10 +248,11 @@ class ConversationFlow(unittest.TestCase):
         self.store.put("turn", {"user":"OlderCanary", "assistant":"I’m just a chatbot."})
         self.assertFalse(conversation.history(self.store))
         self.model.return_value = "I'm only a language model."
-        self.assertEqual(self.send("Can we revisit that?"), "Synthetic service help.")
+        self.assertIn("specific detail", self.send("Can we revisit that?"))
+        self.route.assert_not_called()
         self.assertNotIn("Canary", self.model.call_args.args[0])
         self.assertFalse(conversation.history(self.store))
-        self.assertEqual(conversation.recent(self.store)[0]["name"], "help")
+        self.assertEqual(conversation.recent(self.store)[0]["name"], "chat")
 
     def test_ultra_keeps_context_for_both_passes_without_tool_results_or_ids(self):
         self.store.put("note", "Keep paragraphs short.")

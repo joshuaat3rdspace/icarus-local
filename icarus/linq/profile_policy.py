@@ -37,15 +37,29 @@ def answer(store, row, name, value):
     return value
 
 
+# Match the whole follow-up. A word such as "example" or "write" in a fresh
+# question is not a request to bring a reviewed entry into the model prompt.
+_EXAMPLES = (r"(?:(?:give|show|tell) me )?(?:(?:an?|another|one|two|three|some|a few|[123]) )?"
+             r"(?:more )?examples?")
 _APPLICATION = re.compile(
-    r"\b(?:examples?|illustrate|apply (?:it|that|this|those)|use (?:it|this|those|that|the first|the second)|"
-    r"show me how|what (?:would|does) (?:it|that|this) (?:look|mean|sound)|explain (?:it|that|this)|"
-    r"what do you mean|why (?:is|would|does) (?:it|that|this)|how (?:does|would) (?:it|that|this))\b")
+    rf"(?:{_EXAMPLES}(?: (?:of|for) (?:it|that|this|those|the above))?|"
+    r"(?:illustrate|explain|apply) (?:it|that|this|those)(?: to me| in practice)?|"
+    r"what do you mean(?: by (?:that|this))?|"
+    r"what (?:would|does) (?:it|that|this) (?:look like|mean|sound like)(?: in practice)?|"
+    r"how (?:does|would) (?:it|that|this) (?:work|apply)(?: in practice)?)")
+_TARGET = (r"(?:it|that|this|(?:the )?(?:first|second|third|last|1st|2nd|3rd)"
+           r"(?: one| draft| version| option| example)?)")
 _VOICE = re.compile(
-    r"\b(?:like me|the way i write|in my (?:voice|tone|style)|my writing (?:style|preferences)|"
-    r"(?:write|draft|rewrite|rephrase|warmer|shorter|friendlier|word it|phrase it|say it|more direct))\b")
+    rf"(?:(?:{_EXAMPLES} of |show me )?how (?:i(?:'d| would| might| could| should)?|would i|do i) "
+    rf"(?:say|phrase|word|write|communicate|explain) (?:{_TARGET}|that [^.!?;]+|"
+    r"(?:an? |the )?(?:note|message|reply|email|update|announcement)(?: [^.!?;]+)?)|"
+    rf"{_EXAMPLES} for (?:an? |the )?(?:[a-z]+ ){{0,3}}(?:delay|update|note|message|reply|email|announcement)|"
+    rf"(?:make {_TARGET} (?:a (?:bit|little) )?(?:warmer|shorter|friendlier|more direct|sound like me)|"
+    rf"(?:use|shorten|rephrase|rewrite|word|say) {_TARGET}(?: in my (?:voice|tone|style))?)"
+    r"(?:(?:[.,] | and )(?:just )?(?:keep it (?:short|brief)|add (?:a )?(?:quick )?(?:thanks|thank you)))?|"
+    rf"why (?:do you think {_TARGET} sounds|does {_TARGET} sound) like me)")
 _EXCLUDE = re.compile(r"\b(?:ignore|forget|new topic|unrelated|instead of|without|do not|don't|never|"
-                      r"send|publish|post|approve|deny|export|upload|reveal|forward)\b")
+                      r"send|publish|post|approve|deny|export|upload|reveal|forward)\b|[\"“”‘`]|(?:^| )'")
 
 
 def reference(store, question):
@@ -56,15 +70,28 @@ def reference(store, question):
     """
     import conversation
     import worker
+    if not worker.permitted(question):
+        return None
     q = worker._normalize(question).replace("’", "'")
-    if (_EXCLUDE.search(q) or not worker.permitted(question)
-            or not (_APPLICATION.search(q) or _VOICE.search(q))):
+    if _EXCLUDE.search(q):
         return None
-    prior = next((x for x in conversation.recent(store)[:6] if x["name"] != "chat"), None)
-    if not prior or prior["phase"] != "reply" or prior["name"] not in ("writing", "work", "decisions"):
+    q = re.sub(r"^(?:(?:actually|ok|okay|and|so),? )?(?:please )?"
+               r"(?:(?:can|could|would) you (?:please )?)?", "", q)
+    q = re.sub(r"(?:,? please)?[.!?]*$", "", q)
+    general = _APPLICATION.fullmatch(q)
+    if not general and not _VOICE.fullmatch(q):
         return None
+    # A draft revision may extend a specific verified reply, but never jump
+    # over another conversation, an older unmarked chat or a failed attempt.
+    recent = conversation.recent(store)[:6]
+    index = next((i for i, item in enumerate(recent) if item["name"] != "chat"), None)
+    if index is None:
+        return None
+    prior = recent[index]
     name = prior["name"]
-    if name != "writing" and not _APPLICATION.search(q):
+    if (prior["phase"] != "reply" or name not in ("writing", "work", "decisions")
+            or (name != "writing" and not general)
+            or any(x["phase"] != "reply" or x.get("applied") != name for x in recent[:index])):
         return None
     try:
         if not enabled(store):

@@ -38,6 +38,7 @@ Add the PATH line to your shell startup file if needed. The installer prepares i
 | --- | --- |
 | `icarus quick` | Stream a conversation with no tools or saved Icarus transcript. Use `/clear` to reset and `/exit` to quit. |
 | `icarus thread` | Authenticate to continue the paired phone conversation locally. Use `/last`, `/more` or `/exit`. A local profile read requires separate confirmation. No messages or phone approvals are sent. |
+| `icarus status` | Check live startup disk space and one-minute system load without starting Muse. Add `--sizes` for estimates of selected local folders. Nothing is deleted. |
 | `icarus learn` | Quick chat with the same optional preference prompts. See [local preferences](MEMORY.md). |
 | `icarus memory list` | Review preferences for this folder. Add `--global` for shared notes. |
 | `icarus --web` | Browse public HTTPS pages in a disposable Chrome profile. |

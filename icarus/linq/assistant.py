@@ -18,6 +18,7 @@ HERE=Path(__file__).resolve().parent
 if not (HERE/"local_memory.py").exists():
     sys.path.append(str(HERE.parent))
 import local_memory
+import mac_status
 
 HELP=("Ask in your own words. Try “What can you do?”, “List my roles”, “When am I free tomorrow?”, "
       "“Check for unread email”, “Run the Icarus tests” or “Check Icarus health”. "
@@ -58,6 +59,9 @@ def _request(text):
     parsed=(media_jobs.parse(text) or diagnostics.parse(text) or
             requests_local.parse(text) or natural.parse(text))
     if parsed: return parsed
+    measurement=mac_status.parse(text)
+    if measurement: return "measure",measurement
+    if cmd=="measure": return "chat",text
     if cmd=="capture" and arg: return "chat",text
     if cmd=="research" and re.search(r"(?i)\b(?:off[ -]?line|locally|local[ -]only|on[ -]device|"
                                     r"(?:no|without|avoid|never use) (?:the )?(?:internet|network|web|online))\b",arg):
@@ -91,7 +95,7 @@ def allowed(text):
     if cmd=="send" and arg.startswith("email "): return True
     if cmd in ("share","research","project","mail","calendar","open","computer","chrome","browser","mcp",
                "connectors","tests","work","ergo","skill","role","remember","memories","ultra","draft",
-               "brain","diagnostics","image","transcribe","video","offline","consult","workspace","capture","guide"):
+               "brain","diagnostics","image","transcribe","video","offline","consult","workspace","capture","guide","measure"):
         return True
     if re.match(r"^(send (?:an? )?email |(?:what|when|show|check|read|search|find|explain|do i have)\b)",worker._normalize(cmd+" "+arg)):
         return True
@@ -201,11 +205,21 @@ def _talk(store,cmd,arg,text,safe,mid,*,owner_chat=False):
         # Don't let a model's self-description override live service capabilities.
         if mid is None:
             return "I may have misunderstood. What would you like me to pick up from our conversation?"
+        # A denial is not evidence for any previous topic. Only a direct
+        # clarification about the immediately preceding status can repeat it.
         prior=conversation.recent(store)[:1]
-        lookup="status" if any(item["name"] in conversation.PROFILE for item in prior) else "help"
-        replacement=brain.route(store,None,lookup,"",_catalog,CONTROL)
-        conversation.note(store,{"mid":mid},"brain",lookup,"",replacement)
-        return replacement
+        q=worker._normalize(question).strip(" ?.!,…")
+        if (owner_chat and prior and prior[0]["name"]=="profile"
+                and prior[0]["phase"] in ("available","unavailable")
+                and re.fullmatch(r"(?:is that (?:really )?true|really|are you sure|are you certain)",q)):
+            replacement=brain.route(store,None,"status","",_catalog,CONTROL)
+            conversation.note(store,{"mid":mid},"brain","status","",replacement)
+            return replacement
+        if re.search(r"\b(?:weather|forecast|temperature)\b",q):
+            return "I couldn't verify a live forecast here. You can ask me to research the weather for that location."
+        if re.search(r"\b(?:mac|computer|laptop)\b",q):
+            return "Which part of your Mac should I check? I can measure free disk space or the current system load."
+        return "I couldn't verify that. Which specific detail do you want me to check?"
     if not value:
         return "I withheld a response that may contain sensitive details or an unverified action. Try a narrower question."
     if not safe(): raise RuntimeError("Cancelled")
@@ -218,6 +232,8 @@ def _talk(store,cmd,arg,text,safe,mid,*,owner_chat=False):
             return value[:500]
     # Never retain web excerpts, tool results or tool authorizations as dialogue.
     store.put("turn",dict(user=question[:1000],assistant=value[:1500],mid=mid))
+    if reference:
+        store.put("topic",dict(name="chat",phase="reply",mid=mid,applied=reference[1]))
     return _page(store,value)
 
 
@@ -269,6 +285,11 @@ def respond(box,generation,row,p,text,safe):
     store=Locker(box,generation)
     if not safe() or not allowed(text): raise ValueError("Invalid request")
     cmd,arg=_request(text)
+    if cmd!="measure":
+        previous=conversation.recent(store)[:1]
+        if previous and previous[0]["name"] in ("storage","mac_status"):
+            measurement=mac_status.parse(text,previous[0]["name"])
+            if measurement: cmd,arg="measure",measurement
     follow=conversation.followup(store,cmd,arg,text)
     if follow:
         kind,value=follow
@@ -290,6 +311,11 @@ def respond(box,generation,row,p,text,safe):
 def _dispatch(store,row,p,text,safe,cmd,arg):
     cancelled=lambda:not safe()
     ask=lambda prompt: worker.generate(prompt,cancelled=cancelled)
+    if cmd=="measure":
+        if arg!=mac_status.parse(text) and not any(
+                arg==mac_status.parse(text,v["name"]) for v in conversation.recent(store)[:1]):
+            raise ValueError("Invalid measurement")
+        return mac_status.report(arg)
     if cmd in ("approve","deny") and not arg:
         return "Nothing authorized. Send both words from the preview, including the 10-character ID. Text pending to list open requests."
     if cmd in ("approve","deny"): return actions.decide(store,row,p,cmd,arg,safe)

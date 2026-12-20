@@ -17,6 +17,7 @@ LABELS={
     "connectors":"the connector list", "research":"the research", "skills":"the skill list",
     "roles":"the role list", "projects":"the project list", "chat":"the conversation",
     "help":"available capabilities","task":"the request","review":"a supervised Mac task",
+    "storage":"Mac storage","mac_status":"Mac performance",
 }
 PROFILE={"profile","writing","work","decisions"}
 _STALE=re.compile(
@@ -145,6 +146,8 @@ def note(store,row,cmd,arg,text,reply,decision=None):
         if arg=="status": phase="available" if reply.startswith("Yes.") else "unavailable"
     elif cmd in ("computer","chrome","browser","mcp","work"):
         name,phase="review","review"
+    elif cmd=="measure":
+        name="mac_status" if arg=="overview" else "storage"
     elif cmd in ("projects","roles","skills","calendar","mail","research","connectors","project","help"):
         name=cmd
     else:

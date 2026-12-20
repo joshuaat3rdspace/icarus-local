@@ -119,6 +119,7 @@ Allow each reply to finish before sending the next command. The listener starts 
 2. Text `What version are you running?`. Check the full preview, then reply with the exact `APPROVE ID` phrase it provides. Compare the response with `icarus --version`. Text `Check Icarus health` and compare its approved summary with `icarus doctor`. See the [diagnostic list](README.md#check-the-installation) for model verification, benchmarking, Chrome registration and signed release checks.
 3. Text `Do you have access to my profile?`. A new installation should report no verified profile. Enable it only if the owner wants the opt-in lookup in step 6.
 4. Follow [the phone-to-Terminal conversation test](CONVERSATION.md#verify-continuity-with-harmless-text) to verify the correction travels both ways. Confirm `icarus thread` requires local authentication and that its reply stays in Terminal. The paired phone can use ordinary Terminal dialogue as context later.
+5. Run `icarus status`, then [check a topic switch and live storage reading](CONVERSATION.md#switch-from-a-profile-question-to-live-mac-status). The paired device can request aggregate Mac measurements without an approval code. Keep the CLI and installed listener on the same reviewed revision.
 
 ### Test a registered checkout
 

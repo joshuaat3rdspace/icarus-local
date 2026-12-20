@@ -39,6 +39,15 @@ Wait for each answer before continuing. After six starts in a rolling minute, an
 
 Record failures separately for local generation, shared context, phone delivery and approval behavior. A generated answer can be wrong even when the history is present. Synthetic tests cannot establish that an actual device received a reply.
 
+### Switch from a profile question to live Mac status
+
+1. After a writing preference or draft, ask `Great. Whats going on with my computer right now? Looks like we are low on disk space`. The reply should give current free GB, total capacity and the free percentage. No profile lookup, code or model call is needed. The reply comes from the Mac even if the model is busy.
+2. Compare the numbers with `icarus status` in Terminal. The adapter reads available bytes on the startup data volume using the filesystem fragment size. Values use decimal GB and TB. A reading below 10% free is marked low, and below 2% very low. These are display thresholds. Available space changes over time and can differ from estimates that include purgeable files.
+3. Ask `What's taking up space?` or run `icarus status --sizes`. This estimates allocated space for a short list of local model, build, simulator, cache, runtime and archive folders. A timed-out or unavailable folder is omitted. Results are partial and can count shared blocks. They cannot establish the cause of a full drive or predict what a cleanup would recover. For a wider view, check [Storage in macOS settings](https://support.apple.com/en-us/102624).
+4. Ask `And now?` to measure again. Then change subjects. A fresh question should leave the storage discussion behind. An unrelated chat turn also ends the chain of follow-ups that can use a verified profile entry.
+
+The paired phone receives aggregate measurements and fixed category names through Linq. File names, paths and contents stay out of the response. These checks cannot select an arbitrary path, delete data or stop applications. The general overview includes the one-minute load average, which is not a CPU percentage.
+
 ## What the bridge retains
 
 * The pairing stores up to 24 encrypted dialogue turns for up to a day. Each turn keeps at most 1,000 characters of the question and 1,500 of the answer. Long replies and earlier exchanges may be incomplete.

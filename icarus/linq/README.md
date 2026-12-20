@@ -8,6 +8,8 @@ Messages pass through Linq. Keep credentials, sign-in codes, payment instruction
 
 ## Choose where to work
 
+**Mac status** is available in the paired conversation and in `icarus thread`. Ask in plain language, for example `How much space is left on my Mac?` or `What's going on with my computer right now? Looks like we're low on disk space.` Ask `What's taking up space?` for a partial breakdown or `And now?` to measure again. These read-only checks need no per-message approval. See [measurement limits and an end-to-end check](CONVERSATION.md#switch-from-a-profile-question-to-live-mac-status).
+
 * **In Terminal**, run `icarus quick` for offline conversation, `icarus` for interactive project work or `icarus exec 'Find the entry point.'` for read-only inspection. Local files can go directly to `icarus image`, `icarus video`, `icarus transcribe` or `icarus research --file`. These modes work without pairing. See the [full CLI reference](../../README.md#choose-a-command).
 * **For the same conversation in Terminal**, run [`icarus thread`](CONVERSATION.md) and authenticate. Ordinary questions and answers enter the pairing's encrypted chat. A separately confirmed local profile read stays out of the chat. The window sends no messages and cannot authorize phone actions.
 * **By iMessage**, try `What can you do?` or `Icarus help`. Send each tool request or approval on one line. A safe multiline paste is conversation only. A draft, webpage, quoted approval or previous turn cannot authorize an action.

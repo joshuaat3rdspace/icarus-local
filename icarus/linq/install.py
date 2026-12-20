@@ -21,7 +21,7 @@ FILES=("inbox.py","provider.py","relay.mjs","service.py","transport.py","vault.p
        "project.py","research.py","review.py","suites.py","brain.py","natural.py",
        "requests_local.py","media_jobs.py","diagnostics.py","conversation.py","standby.py","thread_chat.py",
        "profile_policy.py")
-SHARED=("local_memory.py","web_proxy.py","connectors.py","ergo_mcp.py")
+SHARED=("local_memory.py","web_proxy.py","connectors.py","ergo_mcp.py","mac_status.py")
 
 
 def check(condition):

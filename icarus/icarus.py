@@ -40,6 +40,8 @@ of decisions, constraints and what was deferred. Resolve 'it', 'that one' and 'a
 recent turns. If one detail is genuinely missing, ask for just that, without a command menu.
 Check the capabilities you have before claiming a limitation. Explain what needs permission
 and preserve the task while waiting. A reply or an example is never blanket permission.
+When the user changes subjects, answer the new question first. For current Mac storage,
+use a live read-only measurement if available. Never guess current free space or claim a cleanup.
 Continue until every requested outcome is verified or you reach a specific blocker.
 For substantial tasks list acceptance criteria and a short plan, then execute it.
 Inspect existing work before changes. Check tool results, including errors and exit codes.
@@ -490,6 +492,8 @@ def main():
     subs = parser.add_subparsers(dest="mode")
     subs.add_parser("chat", help="interactive local session (default)")
     subs.add_parser("thread", help="continue the paired iMessage conversation locally in Terminal")
+    subs.add_parser("status", help="measure Mac storage without loading the model").add_argument(
+        "--sizes", action="store_true", help="estimate selected local folder sizes")
     subs.add_parser("update", help="check signed releases").add_argument("--apply", action="store_true", help="stage, test and activate compatible code")
     subs.add_parser("rollback", help="restore the verified previous version")
     subs.add_parser("mcp", help="list connectors or open one supervised session").add_argument("server", nargs="?")
@@ -548,6 +552,10 @@ def main():
     if (args.computer or args.ergo) and args.mode not in {None, "chat", "resume", "ultra"}:
         parser.error("Computer control and Ergo are interactive only")
     args.effort = args.effort or {"quick": "low", "learn": "low", "handoff": "low", "ultra": "high"}.get(args.mode, "medium")
+    if args.mode == "status":
+        import mac_status
+        print(mac_status.report("sizes" if args.sizes else "overview"))
+        return
     if args.mode == "thread":
         if not (sys.stdin.isatty() and sys.stdout.isatty()) or os.environ.get("ICARUS_ACTIVE"):
             raise ValueError("Use icarus thread in an interactive Terminal on the paired Mac.")

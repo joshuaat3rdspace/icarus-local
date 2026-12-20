@@ -78,6 +78,18 @@ class ThreadChat(unittest.TestCase):
             self.interact("Could you explain again?", "/exit")
         self.assertEqual(self.store.rows("turn"), [])
 
+    def test_storage_after_profile_uses_live_local_measurement_without_messaging(self):
+        self.store.put("topic",dict(name="writing",phase="reply",mid=None))
+        with patch.object(assistant.mac_status,"report",side_effect=["Disk A", "Folders B", "Disk C"]) as probe:
+            out=self.interact("Great. Whats going on with my computer right now? Looks like we are low on disk space",
+                              "What's taking up space?", "And now?", "/exit")
+        for answer in ("Disk A","Folders B","Disk C"):
+            self.assertIn(answer,out)
+        self.assertEqual([c.args[0] for c in probe.call_args_list],["disk","sizes","disk"])
+        self.assertFalse(self.store.rows("turn"))
+        self.assertFalse(self.store.rows("confirm"))
+        self.model.assert_not_called()
+
     def test_local_profile_requires_explicit_read_and_fresh_auth_and_stays_local(self):
         key = self.store.put("confirm", dict(mid=base.uid(), kind="brain", values={}, preview="Phone only"))
         with patch.object(assistant.brain, "local_request", return_value={"topic":"writing"}) as prepare, \
