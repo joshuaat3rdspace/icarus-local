@@ -6,7 +6,7 @@
 
 Profile lookups require confirmation by default. The owner can enable [direct answers on the paired phone](icarus/linq/PROFILE.md#optional-direct-answers-on-the-phone) for all reviewed topics. Each request returns one entry through Linq. Other approvals stay in place.
 
-**Already paired?** [Upgrade the CLI and phone adapter together](icarus/linq/SETUP.md#8-upgrade-and-hand-back). The original `v2.1.0` tag lacks the conversation features. Check the installed commands even if the version label looks familiar.
+**Already paired?** [Update the CLI before reinstalling the matching phone adapter](icarus/linq/SETUP.md#8-upgrade-and-hand-back). The bridge requires `thread` and both handoff options, `--dialog` and `--discover`. Check the installed commands even if the version label looks familiar.
 
 Icarus runs [Meta Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) on an Apple silicon Mac. Start a conversation, ask a question about a local file, compare papers with page citations, review video and audio, or work on a project in the terminal. After setup, local inference works offline without a model API key.
 
@@ -37,8 +37,8 @@ Add the PATH line to your shell startup file if needed. The installer prepares i
 | Command | What it does |
 | --- | --- |
 | `icarus quick` | Stream a conversation with no tools or saved Icarus transcript. Use `/clear` to reset and `/exit` to quit. |
-| `icarus thread` | Authenticate to continue the paired phone conversation locally. Use `/last`, `/more` or `/exit`. A local profile read requires separate confirmation. No messages or phone approvals are sent. |
-| `icarus status` | Check live startup disk space and one-minute system load without starting Muse. Add `--sizes` for estimates of selected local folders. Nothing is deleted. |
+| `icarus thread` | Authenticate to continue the paired conversation in Terminal. Ask [live Mac status questions](icarus/linq/CONVERSATION.md#switch-from-a-profile-question-to-live-mac-status) such as `Do I have enough disk space for 50 GB?` A local profile read requires separate confirmation. This window sends no messages or approvals. |
+| `icarus status` | Check startup disk space and one-minute system load without starting Muse. Select one of `--sizes` for folder estimates, `--battery` for power, `--memory` for RAM and swap, or `--uptime` for time since boot. |
 | `icarus learn` | Quick chat with the same optional preference prompts. See [local preferences](MEMORY.md). |
 | `icarus memory list` | Review preferences for this folder. Add `--global` for shared notes. |
 | `icarus --web` | Browse public HTTPS pages in a disposable Chrome profile. |

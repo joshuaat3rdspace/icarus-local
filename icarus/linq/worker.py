@@ -105,13 +105,19 @@ def _handoff(text):
     return _invoke(payload, ["handoff"], _OUTPUT)
 
 
-def generate(prompt, *, skill=None, role=None, effort="low", cancelled=lambda:False, dialog=False):
+def generate(prompt, *, skill=None, role=None, effort="low", cancelled=lambda:False, dialog=False,
+             discover=None):
     """Plain inference only, including for substeps. No tool or shell argument."""
     if (not isinstance(prompt,str) or not prompt.strip() or len(prompt)>43500 or
             effort not in ("low","medium","high") or cancelled()):
         raise ValueError("Invalid or cancelled task")
     args=["--effort",effort,"handoff"]
     if dialog: args.append("--dialog")
+    if discover is not None:
+        import mac_checks
+        if not dialog or skill or role or discover not in ("general", *mac_checks.FOCUS):
+            raise ValueError("Invalid measurement scope")
+        args.extend(("--discover",discover))
     for flag, name in (("--agent",role),("--skill",skill)):
         if name:
             if not re.fullmatch(r"[a-z][a-z0-9-]{0,63}",name):
@@ -121,6 +127,8 @@ def generate(prompt, *, skill=None, role=None, effort="low", cancelled=lambda:Fa
         result = _invoke(prompt.encode(),args,24000,cancelled)
     if not result or cancelled():
         raise RuntimeError("Local task did not finish")
+    if discover is not None:
+        return mac_checks.decode(result)
     return result
 
 

@@ -40,8 +40,9 @@ of decisions, constraints and what was deferred. Resolve 'it', 'that one' and 'a
 recent turns. If one detail is genuinely missing, ask for just that, without a command menu.
 Check the capabilities you have before claiming a limitation. Explain what needs permission
 and preserve the task while waiting. A reply or an example is never blanket permission.
-When the user changes subjects, answer the new question first. For current Mac storage,
-use a live read-only measurement if available. Never guess current free space or claim a cleanup.
+When the user changes subjects, answer the new question first. For current Mac readings
+use the read-only command icarus status (disk and load), with one of --sizes, --battery,
+--memory or --uptime when appropriate. Use fresh data. Never invent measurements or a cleanup.
 Continue until every requested outcome is verified or you reach a specific blocker.
 For substantial tasks list acceptance criteria and a short plan, then execute it.
 Inspect existing work before changes. Check tool results, including errors and exit codes.
@@ -170,7 +171,10 @@ the requested detail. Resolve numbered options against the list the user saw.
 
 The phone assistant has separate routes for a reviewed local profile, skills,
 roles, mail, calendar, projects, media, research, diagnostics and supervised
-actions. Some require separate confirmation. Recent service observations take
+actions. It can check Mac disk space, power, memory, load and uptime. Measurements
+are returned separately. Never guess a value, cite an old one as current or bring
+up an earlier capability when the subject changes. Some routes require confirmation.
+Recent service observations take
 precedence over earlier chat claims about availability. A route's existence
 does not establish access to any particular data. If a route is needed, help
 the user phrase a fresh, specific request. Avoid blanket denials of access.
@@ -248,10 +252,34 @@ def _dialog_messages(data, context):
     return messages
 
 
+def _nominate(port, question, focus):
+    """Suggest a label only. This process cannot execute a suggested check."""
+    import mac_checks
+    from runtime import api
+
+    def infer(messages):
+        payload = dict(model=MODEL, messages=messages, reasoning_effort="low",
+                       temperature=0, max_tokens=384, stream=False)
+        result = api(port, "chat/completions", payload, timeout=40)
+        choice = result["choices"][0]
+        if choice.get("finish_reason") == "stop":
+            return choice.get("message")
+        return None
+
+    try:
+        return mac_checks.propose(question, focus, infer)
+    except (KeyError, IndexError, TypeError, ValueError, RuntimeError, OSError, http.client.HTTPException):
+        # Discovery is optional. The normal conversation still has no tools.
+        return None
+
+
 def read_only(args, skills, roles):
     if os.environ.get("ICARUS_ACTIVE"):
         raise ValueError("Already in Icarus. Recursive handoff blocked.")
     dialog = getattr(args, "dialog", False)
+    discover = getattr(args, "discover", None)
+    if discover and (not dialog or args.agent or args.skill):
+        raise ValueError("Discovery requires plain handoff --dialog.")
     if dialog and (args.mode != "handoff" or args.file or args.prompt is not None or sys.stdin.isatty()):
         raise ValueError("Use handoff --dialog with JSON on stdin only.")
     if not dialog:
@@ -262,15 +290,24 @@ def read_only(args, skills, roles):
     if args.skill:
         context.append(skills[args.skill][2])
     if dialog:
-        messages = _dialog_messages(_dialog_payload(), context)
+        data = _dialog_payload()
+        if discover and data["review"]:
+            raise ValueError("Discovery cannot review generated drafts.")
+        messages = _dialog_messages(data, context)
         with running(reuse=True) as port:
+            if discover:
+                check = _nominate(port, data["question"], discover)
+                if check:
+                    print(json.dumps({"check": check.kind}))
+                    return
             message, _ = complete(port, messages, args.effort)
         if (type(message) is not dict or message.get("role", "assistant") != "assistant"
                 or message.get("tool_calls") or message.get("function_call")
                 or type(message.get("content")) is not str or not message["content"].strip()
                 or _CHAT_MARKER.search(message["content"])):
             raise RuntimeError("No conversational answer from local Muse.")
-        print("".join(c for c in message["content"] if c.isprintable() or c in "\n\t").strip())
+        answer = "".join(c for c in message["content"] if c.isprintable() or c in "\n\t").strip()
+        print(json.dumps({"answer": answer}, ensure_ascii=False) if discover else answer)
         return
     context.append("This is an offline, read-only handoff. No tools, browsing or background "
                    "actions. Use only supplied evidence. Never claim to have used a tool.")
@@ -492,8 +529,13 @@ def main():
     subs = parser.add_subparsers(dest="mode")
     subs.add_parser("chat", help="interactive local session (default)")
     subs.add_parser("thread", help="continue the paired iMessage conversation locally in Terminal")
-    subs.add_parser("status", help="measure Mac storage without loading the model").add_argument(
-        "--sizes", action="store_true", help="estimate selected local folder sizes")
+    status = subs.add_parser("status", help="measure Mac status without loading the model")
+    readings = status.add_mutually_exclusive_group()
+    for key, description in (("sizes", "estimate selected local folder sizes"),
+                             ("battery", "check battery and power source"),
+                             ("memory", "check physical RAM and swap usage"),
+                             ("uptime", "check time since the last boot")):
+        readings.add_argument("--" + key, dest="reading", action="store_const", const=key, help=description)
     subs.add_parser("update", help="check signed releases").add_argument("--apply", action="store_true", help="stage, test and activate compatible code")
     subs.add_parser("rollback", help="restore the verified previous version")
     subs.add_parser("mcp", help="list connectors or open one supervised session").add_argument("server", nargs="?")
@@ -533,6 +575,9 @@ def main():
         if mode == "handoff":
             sub.add_argument("--dialog", action="store_true",
                              help="answer a bounded conversation supplied as JSON on stdin only")
+            import mac_checks
+            sub.add_argument("--discover", choices=("general", *mac_checks.FOCUS),
+                             help="bridge only, propose an aggregate Mac check or return chat text as JSON")
         sub.add_argument("--file", action="append", default=[], help="relative path, repeat for more files")
         sub.add_argument("--agent", help="role name from icarus skills")
         sub.add_argument("--skill", help="skill name from icarus skills",
@@ -554,7 +599,7 @@ def main():
     args.effort = args.effort or {"quick": "low", "learn": "low", "handoff": "low", "ultra": "high"}.get(args.mode, "medium")
     if args.mode == "status":
         import mac_status
-        print(mac_status.report("sizes" if args.sizes else "overview"))
+        print(mac_status.report(args.reading or "overview"))
         return
     if args.mode == "thread":
         if not (sys.stdin.isatty() and sys.stdout.isatty()) or os.environ.get("ICARUS_ACTIVE"):

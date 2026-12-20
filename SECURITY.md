@@ -2,7 +2,9 @@
 
 ## Optional iMessage adapter
 
-Read the [enrollment and recovery guide](icarus/linq/SETUP.md) before connecting a phone. The Mac receives provider-signed events, checks a single sender, device and thread, and accepts only explicit command types. A separate approval covers one specific action for five minutes and is consumed before use. A compromised phone, Mac or provider remains a risk. Linq handles content and can select another delivery protocol. Never send credentials or confidential data through this channel.
+Read the [enrollment and recovery guide](icarus/linq/SETUP.md) before connecting a phone. The Mac receives provider-signed events and checks a single sender, device and thread. A separate approval covers one specific protected action for five minutes and is consumed before use. A compromised phone, Mac or provider remains a risk. Linq handles content and can select another delivery protocol. Never send credentials or confidential data through this channel.
+
+The paired phone can receive [aggregate Mac measurements](icarus/linq/CONVERSATION.md#switch-from-a-profile-question-to-live-mac-status) through Linq without a preview. For an ambiguous question, a separate local classifier sees only that question and a fixed label for the last relevant measurement, if any. It can suggest one check. The bridge validates the choice and runs a built-in check. The classifier cannot supply arguments, choose paths, inspect processes, approve requests or change permissions. A mistaken classification can still return a measurement you did not intend to request.
 
 Only the paired owner should be able to use the Mac account. Software running under that account could access the Keychain through the same interpreter. Review local tools and protect account access. For a lost phone, run `icarus-text pause` on the Mac immediately, revoke the dedicated Linq credential and check other active sessions. Redact all request IDs, message bodies, pairing details, relay URLs, addresses and tokens from reports.
 

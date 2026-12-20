@@ -41,7 +41,7 @@ icarus skills
 printf '%s\n' 'What is 2 plus 3? Reply with one digit.' | icarus handoff
 ```
 
-Require `Local CLI supports dialog and thread.`, a verified model and an actual answer of `5`. The compatibility check probes the listener's real launcher at `~/.local/bin/icarus` for `handoff --dialog` and `thread`. The installer repeats this check before writing the adapter. The local handoff works without a Linq account. Use the base guide's `bash icarus/verify.sh --live` for a fuller local test. Do not disconnect a remote support session to check offline operation.
+Require a successful `--check-cli`, a verified model and an actual answer of `5`. The listener's launcher at `~/.local/bin/icarus` must support `thread` and the `--dialog` and `--discover` handoff options. The installer repeats its compatibility check before writing the adapter. Local handoffs work without a Linq account. Use the base guide's `bash icarus/verify.sh --live` for a fuller local test. Do not disconnect a remote support session to check offline operation.
 
 Before continuing, check for existing state without opening any credential file.
 
@@ -119,7 +119,7 @@ Allow each reply to finish before sending the next command. The listener starts 
 2. Text `What version are you running?`. Check the full preview, then reply with the exact `APPROVE ID` phrase it provides. Compare the response with `icarus --version`. Text `Check Icarus health` and compare its approved summary with `icarus doctor`. See the [diagnostic list](README.md#check-the-installation) for model verification, benchmarking, Chrome registration and signed release checks.
 3. Text `Do you have access to my profile?`. A new installation should report no verified profile. Enable it only if the owner wants the opt-in lookup in step 6.
 4. Follow [the phone-to-Terminal conversation test](CONVERSATION.md#verify-continuity-with-harmless-text) to verify the correction travels both ways. Confirm `icarus thread` requires local authentication and that its reply stays in Terminal. The paired phone can use ordinary Terminal dialogue as context later.
-5. Run `icarus status`, then [check a topic switch and live storage reading](CONVERSATION.md#switch-from-a-profile-question-to-live-mac-status). The paired device can request aggregate Mac measurements without an approval code. Keep the CLI and installed listener on the same reviewed revision.
+5. Run `icarus status`, then [check live Mac readings in both sessions](CONVERSATION.md#switch-from-a-profile-question-to-live-mac-status). Ask about free space on the paired phone and use a single size such as `50 GB` for a comparison in `icarus thread`. Check a topic change too. The paired device can receive aggregate measurements through Linq without an approval code.
 
 ### Test a registered checkout
 
@@ -203,7 +203,8 @@ The Mac must be awake, online and logged into the enrolled macOS account. The sc
 | Observation | Next check |
 | --- | --- |
 | No reply | Check `icarus-text status`, then `icarus-text check`. Verify an active owner, one subscription and the same direct iMessage thread. Give the local model time to load. |
-| Missing `thread` or unrecognized `--dialog` | Run the step 1 CLI check from the new checkout. Update the actual launcher before reinstalling the adapter. |
+| Missing `thread`, `--dialog` or `--discover` | Run the step 1 CLI check from the new checkout. Update the actual launcher before reinstalling the matching adapter. |
+| Unexpected Mac reading or a generic answer | Ask directly for one measurement, such as `How much space is left on my Mac?` Compare it with `icarus status`. Ambiguous wording can be misclassified. `icarus quick` has no live measurements. |
 | Follow-up lost context | Use `/last` in a private `icarus thread` session. Check the current pairing, then restate the specific topic. Tool reports are kept outside shared dialogue. |
 | Pairing expired, device absent or unfamiliar | Use a fresh message from the enrolled iPhone. [Device metadata](https://docs.linqapp.com/channel/imessage/guides/messaging/sender-devices/) can be absent. Never substitute a screenshot or history read for a signed event. |
 | `check_subscriptions` | Check the dedicated account for a stale listener after a crash. Investigate unfamiliar subscriptions before restarting. Never remove an unknown subscription automatically. |
@@ -219,7 +220,7 @@ The Mac must be awake, online and logged into the enrolled macOS account. The sc
 
 ## 8. Upgrade and hand back
 
-The base launcher and the staged phone adapter update separately. The signed updater covers a limited set of compatible changes. It cannot deploy this adapter. **Do not repeat enrollment or pairing during a routine upgrade.** A fresh pairing clears existing phone records.
+The base launcher and the staged phone adapter update separately. **Update the CLI first**, then check compatibility and reinstall the adapter from the same reviewed revision. Older CLIs can support `thread` and `--dialog` while lacking the bridge's internal `--discover` option. The signed updater cannot deploy this adapter. **Do not repeat enrollment or pairing during a routine upgrade.** A fresh pairing clears existing phone records.
 
 ### Check the active installation
 
@@ -273,7 +274,7 @@ icarus-text status
 icarus-text check
 ```
 
-Wait for the listener to be ready. Check active pairing, exactly one subscription, a fresh answer on the phone and [continuity in Terminal](CONVERSATION.md#verify-continuity-with-harmless-text). An old receipt cannot verify the upgraded path.
+Wait for the listener to be ready. Check active pairing, exactly one subscription, a fresh answer on the phone and [continuity in Terminal](CONVERSATION.md#verify-continuity-with-harmless-text). Repeat the [Mac status checks](CONVERSATION.md#switch-from-a-profile-question-to-live-mac-status) on both surfaces. An old receipt cannot verify the upgraded path.
 
 If the owner enabled a non-sensitive writing entry, text `What my writing style is` from the paired phone after the upgrade. Expect a preview by default or just the reviewed entry if direct answers are enabled. Verify the result on the phone without copying it into the handoff.
 

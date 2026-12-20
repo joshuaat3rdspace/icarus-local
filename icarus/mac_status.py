@@ -1,4 +1,6 @@
 """Read-only Mac measurements. Only fixed paths and aggregate figures leave this module."""
+from decimal import Decimal, ROUND_CEILING
+import math
 import os
 from pathlib import Path
 import re
@@ -20,7 +22,7 @@ _OTHER = re.compile(r"\b(?:icloud|google drive|dropbox|onedrive|external|usb|nas
 _SKIP = re.compile(r"""[|/\\<>\x60"“”@]|\b(?:example|draft|compose|write|rewrite|translate|fictional|quote|"""
                    r"hypothetical|pretend|suppose|search|research|explain what|what does .* mean|"
                    r"do not|don't|ignore|never|tell someone|email|approve|deny|send|post|publish|"
-                   r"password|install|restart|reboot|browser|chrome|screen|screenshot|calendar|inbox|"
+                   r"password|install|download|restart|reboot|browser|chrome|screen|screenshot|calendar|inbox|"
                    r"run tests|run the|system prompt)\b")
 _BREAKDOWN = re.compile(r"\b(?:taking (?:up|the)|using (?:it|up|all|the|my|so|most)|eating|hogging|"
                         r"consuming|biggest|largest|breakdown|break (?:it|that) down|what (?:can|could|should) "
@@ -45,16 +47,62 @@ _DETAIL = re.compile(r"(?:(?:and|ok|so|then|please|great)[, ]+)*(?:"
                      r")")
 
 
-def parse(text, previous=None):
+_UNIT = re.compile(r"(?<![a-z])(?:[mgt]i?b|gigs?|megabytes?|gigabytes?|terabytes?|"
+                   r"mebibytes?|gibibytes?|tebibytes?)\b")
+
+
+def _query(text):
     if type(text) is not str or not 0 < len(text) <= 600 or not text.isprintable():
+        return ""
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().replace("’", "'").split()).strip(" ?.!,…")
+
+
+def _size_query(q):
+    if (not _UNIT.search(q) or _OTHER.search(q) or _CHANGE.search(q)
+            or _SKIP.search(re.sub(r"\b(?:install|download)\b", "", q))
+            or re.search(r"\b(?:ram|memory|swap|vram|bandwidth|internet|speed|plan|data cap|"
+                         r"per second|upload|how long|how fast|then|and install|and download|aws|s3|gcp)\b"
+                         r"|[;]|^'|'$", q)):
         return None
-    q = " ".join(unicodedata.normalize("NFKC", text).casefold().replace("’", "'").split()).strip(" ?.!,…")
+    if (re.search(r"\bgigs?\b",q) and not _MAC.search(q)
+            and not re.search(r"\b(?:disk|drive|storage|download|file|install|export)\b|\d *gigs?\b",q)):
+        return None
+    start = re.sub(r"^(?:hey +)?(?:icarus[,! ]+)?(?:please +)?", "", q)
+    if re.match(r"^(?:can|could|would|will) you (?:please )?(?:install|download)\b", start):
+        return None
+    if re.fullmatch(r"(?:what|how) about (?:a )?[0-9.]+ *" + _UNIT.pattern + r"(?: (?:file|download|install))?", start):
+        return "followup"
+    if (re.match(r"^(?:do|does|can|could|will|would|is|are|have|how much|how many|enough|check)\b", start)
+            and (re.search(r"\b(?:fit|room|space|storage|free|available|spare|left)\b", start)
+                 or re.match(r"^(?:can|could) (?:i|we) (?:install|download)\b", start))):
+        return "fit" if re.search(r"\d", q) else "free"
+    return None
+
+
+def is_fit_question(text):
+    """Pass a size to a confirmed storage route only. No install or download."""
+    return _size_query(_query(text)) in ("fit", "followup")
+
+
+def parse(text, previous=None):
+    q = _query(text)
+    size_query = _size_query(q)
+    if size_query == "followup":
+        return "disk" if previous == "storage" else None
+    if size_query:
+        return "disk"
     if not q or _SKIP.search(q) or _OTHER.search(q):
         return None
+    if re.fullmatch(r"(?:mac )?battery(?: status| level| percentage)?", q):
+        return "battery"
+    if q in ("uptime", "mac uptime", "system uptime"):
+        return "uptime"
+    if q in ("memory", "mac memory", "memory usage", "ram", "swap"):
+        return "memory"
     if previous in ("storage", "mac_status"):
         if _FOLLOW.fullmatch(q):
             return "disk" if previous == "storage" else "overview"
-        if _DETAIL.fullmatch(q):
+        if previous == "storage" and _DETAIL.fullmatch(q):
             return "sizes"
     if q in ("disk", "disk space", "storage", "free space", "check storage", "storage status"):
         return "disk"
@@ -65,7 +113,8 @@ def parse(text, previous=None):
                     r"(?: here| right now| on "+_DEVICE+r")?",q):
         return "sizes"
     disk = _DISK.search(q) or (_MAC.search(q) and re.search(r"\b(?:space|storage|disk|full|drive)\b",q))
-    if disk and _LOCAL.search(q):
+    if disk and _LOCAL.search(q) and (_MAC.search(q) or re.search(
+            r"\b(?:disk|disc|drive|ssd|storage|free space|export|files?)\b",q)):
         if _CHANGE.search(q):
             return "advice"
         if _BREAKDOWN.search(q):
@@ -78,16 +127,122 @@ def parse(text, previous=None):
     return None
 
 
-def _capacity():
+def _disk_bytes():
     volume = os.statvfs("/System/Volumes/Data")
     unit = volume.f_frsize or volume.f_bsize
     total, free = volume.f_blocks*unit, volume.f_bavail*unit
-    if unit <= 0 or not 0 <= free <= total or not total:
+    if unit <= 0 or not 0 <= free <= total or not 0 < total <= 2**80:
         raise ValueError("Invalid storage figures")
+    return total, free
+
+
+def _capacity(total, free):
     pct = 100*free/total
     level = "Space is very low. " if pct < 2 else "Space is low. " if pct < 10 else ""
     formatted = f"{total/10**12:.2f} TB" if total >= 10**12 else f"{total/10**9:.1f} GB"
     return f"{level}Your Mac has {free/10**9:.1f} GB free out of {formatted} ({pct:.1f}% free)."
+
+
+def _fit(text, free):
+    """Compare exact byte counts. Round any fraction of a byte up, never down."""
+    q = _query(text)
+    units = list(_UNIT.finditer(q))
+    clarify = "Which single file size should I check? Use one positive amount, such as 50 GB or 50 GiB."
+    if len(units) != 1 or re.search(r"\b(?:two|three|four|five|six|seven|eight|nine|ten|"
+                                    r"several|dozen|each|multiple|double|twice|pair of)\b", q):
+        return clarify
+    unit = units[0]
+    before = q[:unit.start()]
+    number = re.search(r"(?<![\w.,$+~-])([0-9]{1,9}(?:\.[0-9]{1,9})?|\.[0-9]{1,9})(?: *|-)$", before)
+    if (not number or re.search(r"\d", before[:number.start()] + q[unit.end():])
+            or re.search(r"(?:\bminus|[+\-−~])\s*$", before[:number.start()])):
+        return clarify
+    amount = Decimal(number[1])
+    if amount <= 0:
+        return clarify
+    symbol = unit[0][0].upper()
+    binary = "ib" in unit[0]
+    factor = (1024 if binary else 1000) ** {"M":2, "G":3, "T":4}[symbol]
+    label = symbol + ("iB" if binary else "B")
+    size = f"{amount.normalize():f} {label}"
+    needed = int((amount * factor).to_integral_value(rounding=ROUND_CEILING))
+    delta = free - needed
+    gap = (f"{abs(delta) / factor:.2f} {label}" if abs(delta) >= factor / 100
+           else "1 byte" if abs(delta) == 1 else f"{abs(delta):,} bytes")
+    if delta < 0:
+        return f"No. You're {gap} short of {size}."
+    headroom = f"{gap} left" if delta else "no space left"
+    return f"Yes for the file alone. {size} fits with {headroom}. Installation may require extra space."
+
+
+_COMMANDS = {
+    "battery": ["/usr/bin/pmset", "-g", "batt"],
+    "boot": ["/usr/sbin/sysctl", "-n", "kern.boottime"],
+    "ram": ["/usr/sbin/sysctl", "-n", "hw.memsize"],
+    "swap": ["/usr/sbin/sysctl", "-n", "vm.swapusage"],
+}
+
+
+def _probe(name):
+    try:
+        result = subprocess.run(_COMMANDS[name], cwd="/", timeout=2,
+                                env={"PATH":"/usr/bin:/bin", "LC_ALL":"C"},
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, check=True)
+        if 0 < len(result.stdout) <= 4096:
+            return result.stdout.decode("ascii").strip()
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def _battery():
+    data = _probe("battery")
+    source = re.search(r"^Now drawing from '(AC Power|Battery Power|UPS Power)'", data)
+    supply = f" Power source is {source[1]}." if source else ""
+    internal = [line for line in data.splitlines() if "InternalBattery-" in line]
+    if not internal and source and source[1] == "AC Power":
+        return "macOS reports AC power and no built-in battery."
+    if len(internal) == 1:
+        level = re.search(r"(?<![\d.-])([0-9]{1,3})%;", internal[0])
+        if level and int(level[1]) <= 100:
+            status = re.search(r";\s*(not charging|charging|discharging|charged|finishing charge)\s*;",
+                               internal[0], re.I)
+            detail = f", {status[1].lower()}" if status else ""
+            return f"Mac battery is at {int(level[1])}%{detail}.{supply}"
+    return "I couldn't verify the Mac battery level." + supply
+
+
+def _uptime():
+    stamp = re.match(r"^\{\s*sec\s*=\s*([0-9]{1,12})\s*,\s*usec\s*=\s*[0-9]{1,6}\s*\}", _probe("boot"))
+    now = int(time.time())
+    if not stamp or not 0 < int(stamp[1]) <= now:
+        return "I couldn't verify when this Mac last started."
+    minutes = (now - int(stamp[1])) // 60
+    days, hours = divmod(minutes // 60, 24)
+    duration = " ".join(f"{amount}{label}" for amount, label in
+                        ((days, "d"), (hours, "h"), (minutes % 60, "m")) if amount)
+    duration = duration or "less than a minute"
+    return f"Time since the Mac started is {duration}, including sleep."
+
+
+def _memory():
+    ram = _probe("ram")
+    physical = (f"{int(ram) / 2**30:g} GiB physical RAM."
+                if re.fullmatch(r"[0-9]{1,18}", ram) and int(ram) > 0
+                else "Physical RAM unavailable.")
+    value = r"([0-9]{1,12}(?:\.[0-9]{1,4})?)([KMGT])"
+    swap = re.fullmatch(r"total\s*=\s*" + value + r"\s+used\s*=\s*" + value
+                        + r"\s+free\s*=\s*" + value + r"(?:\s+\(encrypted\))?", _probe("swap"))
+    summary = "Swap usage unavailable."
+    if swap:
+        total, used, free = (float(swap[i]) * 1024**("KMGT".index(swap[i+1]) - 2)
+                             for i in (1, 3, 5))
+        if 0 <= used <= total and 0 <= free <= total and abs(used + free - total) <= .001:
+            summary = (f"Swap uses {used:.2f} GiB of {total:.2f} GiB allocated."
+                       if total else "No swap allocated.")
+    return (f"{physical} {summary} These figures don't measure memory pressure. "
+            "Check Activity Monitor > Memory > Memory Pressure. If yellow or red, close unused apps.")
 
 
 _FOLDERS = (("Local models",".cache/huggingface"), ("Build data","Library/Developer/Xcode/DerivedData"),
@@ -120,20 +275,33 @@ def _sizes():
     return sorted(found,reverse=True)
 
 
-def report(kind):
+def report(kind, text=""):
+    if kind == "battery":
+        return _battery()
+    if kind == "uptime":
+        return _uptime()
+    if kind == "memory":
+        return _memory()
     if kind not in ("disk","overview","sizes","advice"):
         raise ValueError("Unsupported local measurement")
     try:
-        message = _capacity()
+        total, free = _disk_bytes()
+        message = _capacity(total, free)
     except (OSError,ValueError):
-        return "I couldn't measure your Mac's startup disk. Check System Settings > General > Storage."
+        message = "I couldn't measure your Mac's startup disk. Check System Settings > General > Storage."
+        if kind != "overview":
+            return message
+    if kind == "disk" and is_fit_question(text):
+        return _fit(text, free) + " " + message
     if kind == "overview":
         try:
             load = os.getloadavg()[0]
-            if os.cpu_count():
-                message += f" One-minute system load is {load:.1f} on {os.cpu_count()} logical CPUs."
-        except OSError:
+            cores = os.cpu_count()
+            if math.isfinite(load) and 0 <= load <= 10**6 and cores and 0 < cores <= 65536:
+                return message + f" One-minute system load is {load:.1f} on {cores} logical CPUs."
+        except (OSError, ValueError):
             pass
+        return message + " System load unavailable."
     if kind == "sizes":
         rows = _sizes()
         if rows:

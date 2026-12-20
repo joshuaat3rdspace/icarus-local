@@ -12,6 +12,8 @@ A web-only assistant can guide a human through these steps. It cannot inspect or
 
 Finish the base installation and verify local inference first. If the owner requests texting, use the [standalone iMessage walkthrough](icarus/linq/SETUP.md) from the current reviewed checkout. This separately installed add-on requires Node 22 or newer, an iPhone and Linq. The older v2.1.0 tag predates this add-on. The guide covers enrollment, a real phone check, approval replay tests, troubleshooting and revocation. Never copy another user's Keychain, agent configuration, project paths or pairing state.
 
+For an existing pairing, [update the CLI and verify compatibility before reinstalling the adapter](icarus/linq/SETUP.md#8-upgrade-and-hand-back). Check a [live Mac measurement](icarus/linq/CONVERSATION.md#switch-from-a-profile-question-to-live-mac-status) in both authenticated `icarus thread` and the paired iMessage thread. Use `icarus status` for a local baseline without pairing or model inference. `icarus quick` is text only.
+
 ## 1. Check the host before making changes
 
 Run in Terminal using native zsh or bash.

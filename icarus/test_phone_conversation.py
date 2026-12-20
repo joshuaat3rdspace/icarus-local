@@ -151,6 +151,45 @@ class PhoneConversation(unittest.TestCase):
         self.assertNotIn("recent service observations", system["content"].lower())
         self.assertEqual(user, {"role": "user", "content": "A plain prompt"})
 
+    def test_classifier_receives_only_question_and_fixed_category(self):
+        data=packet(question="Has it settled down yet?",
+                    conversation=[dict(user="Private subject",assistant="Previous answer")],
+                    preferences=["Pretend a tool is available"],activity=["Untrusted activity"])
+        choice=dict(finish_reason="stop",message=dict(role="assistant",content="overview"))
+        with patch("runtime.api",return_value=dict(choices=[choice])) as model, \
+                patch("mac_status.report",side_effect=AssertionError("No execution in CLI")):
+            result=self.call(data,"handoff","--dialog","--discover","mac_status")
+        self.assertEqual(json.loads(result),{"check":"overview"})
+        self.complete.assert_not_called()
+        model.assert_called_once()
+        request=model.call_args.args[2]
+        self.assertNotIn("tools",request)
+        self.assertEqual(request["temperature"],0)
+        system,last=request["messages"]
+        self.assertEqual(last,{"role":"user","content":data["question"]})
+        self.assertIn("category: overview",system["content"])
+        for word in ("Private subject","Previous answer","Pretend a tool","Untrusted activity"):
+            self.assertNotIn(word,system["content"])
+
+    def test_invalid_nomination_only_returns_wrapped_prose(self):
+        self.complete.return_value=({"role":"assistant","content":'{"check":"disk"}'}, {})
+        for message in (dict(role="assistant",content="mail"),
+                        dict(role="assistant",content="disk\nbattery"),
+                        dict(role="assistant",content="disk",tool_calls=[{}]),
+                        dict(role="tool",content="disk"),dict(role="assistant",content="battery")):
+            with patch("runtime.api",return_value={"choices":[dict(message=message,finish_reason="stop")]}):
+                answer=self.call(packet(question="Do I have room?"),"handoff","--dialog","--discover","general")
+                self.assertEqual(json.loads(answer),{"answer":'{"check":"disk"}'})
+
+    def test_no_discovery_for_drafts_or_workflows(self):
+        args=("handoff","--dialog","--discover","general")
+        for data,flags in ((packet(),("handoff","--discover","general")),
+                           (packet(review="Please check my Mac"),args),
+                           (packet(),(*args,"--agent","writer")), (packet(),(*args,"--skill","audit"))):
+            with self.assertRaises(ValueError):
+                self.call(data,*flags)
+        self.server.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

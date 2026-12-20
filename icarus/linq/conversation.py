@@ -17,7 +17,8 @@ LABELS={
     "connectors":"the connector list", "research":"the research", "skills":"the skill list",
     "roles":"the role list", "projects":"the project list", "chat":"the conversation",
     "help":"available capabilities","task":"the request","review":"a supervised Mac task",
-    "storage":"Mac storage","mac_status":"Mac performance",
+    "storage":"Mac storage","mac_status":"Mac performance","battery":"Mac power",
+    "memory":"Mac memory","uptime":"Mac uptime",
 }
 PROFILE={"profile","writing","work","decisions"}
 _STALE=re.compile(
@@ -147,7 +148,8 @@ def note(store,row,cmd,arg,text,reply,decision=None):
     elif cmd in ("computer","chrome","browser","mcp","work"):
         name,phase="review","review"
     elif cmd=="measure":
-        name="mac_status" if arg=="overview" else "storage"
+        name={"overview":"mac_status","battery":"battery","memory":"memory",
+              "uptime":"uptime"}.get(arg,"storage")
     elif cmd in ("projects","roles","skills","calendar","mail","research","connectors","project","help"):
         name=cmd
     else:

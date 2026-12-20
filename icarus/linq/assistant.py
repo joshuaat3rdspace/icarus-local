@@ -19,6 +19,7 @@ if not (HERE/"local_memory.py").exists():
     sys.path.append(str(HERE.parent))
 import local_memory
 import mac_status
+import mac_checks
 
 HELP=("Ask in your own words. Try “What can you do?”, “List my roles”, “When am I free tomorrow?”, "
       "“Check for unread email”, “Run the Icarus tests” or “Check Icarus health”. "
@@ -59,7 +60,10 @@ def _request(text):
     parsed=(media_jobs.parse(text) or diagnostics.parse(text) or
             requests_local.parse(text) or natural.parse(text))
     if parsed: return parsed
-    measurement=mac_status.parse(text)
+    if cmd in ("mail","computer","open","browser","chrome","calendar","work","tests",
+               "send","image","transcribe","video","offline","workspace","diagnostics","brain"):
+        return cmd,arg
+    measurement=mac_checks.explicit(text)
     if measurement: return "measure",measurement
     if cmd=="measure": return "chat",text
     if cmd=="capture" and arg: return "chat",text
@@ -161,6 +165,20 @@ def _memory(store,cmd,arg):
         return "Use a short, non-sensitive preference, with no instructions about permissions. Limit 16."
 
 
+def _focus(store):
+    recent=conversation.recent(store)[:1]
+    if recent and recent[0]["phase"]=="reply" and recent[0]["name"] in mac_checks.FOCUS:
+        return recent[0]["name"]
+    return "general"
+
+
+def _measurement(kind,text,safe):
+    if not safe(): raise ValueError("Cancelled")
+    reply=mac_status.report(kind,text) if kind=="disk" and mac_status.is_fit_question(text) else mac_status.report(kind)
+    if not safe(): raise ValueError("Cancelled")
+    return reply
+
+
 def _talk(store,cmd,arg,text,safe,mid,*,owner_chat=False):
     skill=role=None
     question=text
@@ -193,8 +211,20 @@ def _talk(store,cmd,arg,text,safe,mid,*,owner_chat=False):
         data["activity"]=[s for s in activity if not s.startswith("Topic was ")]
     prompt=json.dumps(data,ensure_ascii=False)
     stop=lambda:not safe()
+    scope={}
+    if (owner_chat and not (skill or role or reference) and worker.permitted(question)
+            and not CONTROL.search(question) and not PROTECTED.search(question)):
+        focus=_focus(store)
+        if mac_checks.candidates(question,focus):
+            scope["discover"]=focus
     answer=worker.generate(prompt,skill=skill,role=role,cancelled=stop,dialog=True,
-                           effort="medium" if cmd=="ultra" else "low")
+                           effort="medium" if cmd=="ultra" else "low",**scope)
+    if isinstance(answer,mac_checks.Check):
+        # Never dispatch a model string, action, argument or saved instruction.
+        if (not scope or not safe() or _focus(store)!=scope["discover"]
+                or answer.kind not in mac_checks.candidates(question,scope["discover"])):
+            return "I couldn't verify which reading you wanted. What should I check?"
+        return answer
     if cmd=="ultra" and safe():
         if reference and not profile_policy.current(store,reference):
             return "Your profile changed while I was working. Please ask again."
@@ -286,10 +316,8 @@ def respond(box,generation,row,p,text,safe):
     if not safe() or not allowed(text): raise ValueError("Invalid request")
     cmd,arg=_request(text)
     if cmd!="measure":
-        previous=conversation.recent(store)[:1]
-        if previous and previous[0]["name"] in ("storage","mac_status"):
-            measurement=mac_status.parse(text,previous[0]["name"])
-            if measurement: cmd,arg="measure",measurement
+        measurement=mac_checks.continuation(text,_focus(store))
+        if measurement: cmd,arg="measure",measurement
     follow=conversation.followup(store,cmd,arg,text)
     if follow:
         kind,value=follow
@@ -300,6 +328,9 @@ def respond(box,generation,row,p,text,safe):
     if cmd in ("approve","deny") and arg:
         decision=dict(store.rows("confirm")).get(arg.lower())
     reply=_dispatch(store,row,p,text,safe,cmd,arg)
+    if isinstance(reply,mac_checks.Check):
+        cmd,arg="measure",reply.kind
+        reply=_measurement(arg,text,safe)
     if (cmd=="approve" and decision and reply==actions.UNAVAILABLE and safe()
             and dict(store.rows("confirm")).get(arg.lower())==decision):
         reply=("I couldn't verify that confirmation. Nothing ran. If you received the preview, "
@@ -312,10 +343,9 @@ def _dispatch(store,row,p,text,safe,cmd,arg):
     cancelled=lambda:not safe()
     ask=lambda prompt: worker.generate(prompt,cancelled=cancelled)
     if cmd=="measure":
-        if arg!=mac_status.parse(text) and not any(
-                arg==mac_status.parse(text,v["name"]) for v in conversation.recent(store)[:1]):
+        if arg!=mac_checks.explicit(text) and arg!=mac_checks.explicit(text,_focus(store)):
             raise ValueError("Invalid measurement")
-        return mac_status.report(arg)
+        return _measurement(arg,text,safe)
     if cmd in ("approve","deny") and not arg:
         return "Nothing authorized. Send both words from the preview, including the 10-character ID. Text pending to list open requests."
     if cmd in ("approve","deny"): return actions.decide(store,row,p,cmd,arg,safe)

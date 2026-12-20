@@ -86,16 +86,16 @@ class _Dialogue:
 
 
 def _ask(store, text, safe):
-    recent=conversation.recent(store)[:1]
-    previous=recent[0]["name"] if recent else None
-    kind=assistant.mac_status.parse(text,previous)
-    if kind and safe():
-        reply=assistant.mac_status.report(kind)
-        if not safe(): raise ValueError("Pairing changed")
+    kind=assistant.mac_checks.explicit(text,assistant._focus(store))
+    if not kind:
+        chat = _Dialogue(store)
+        reply = assistant._talk(chat, "chat", "", text, safe, mid=None, owner_chat=True)
+        if isinstance(reply,assistant.mac_checks.Check):
+            kind=reply.kind
+    if kind:
+        reply=assistant._measurement(kind,text,safe)
         conversation.note(store, {"mid":None}, "measure", kind, text, reply)
         return reply,None
-    chat = _Dialogue(store)
-    reply = assistant._talk(chat, "chat", "", text, safe, mid=None)
     if not safe():
         raise ValueError("Pairing changed")
     if (not _safe_text(reply, 500) or (chat.tail and not _safe_text(chat.tail, 5000))
@@ -211,7 +211,8 @@ def run(store, authenticate):
             elif text.startswith("/"):
                 print(_HELP)
                 continue
-            elif not (_question(text) or (_safe_text(text,2000) and assistant.mac_status.parse(text))):
+            elif not (_question(text) or (_safe_text(text,2000) and not _COMMAND.search(worker._normalize(text))
+                                          and assistant.mac_checks.explicit(text,assistant._focus(store)))):
                 print(_BLOCKED)
                 continue
             else:

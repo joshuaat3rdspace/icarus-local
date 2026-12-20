@@ -21,7 +21,7 @@ FILES=("inbox.py","provider.py","relay.mjs","service.py","transport.py","vault.p
        "project.py","research.py","review.py","suites.py","brain.py","natural.py",
        "requests_local.py","media_jobs.py","diagnostics.py","conversation.py","standby.py","thread_chat.py",
        "profile_policy.py")
-SHARED=("local_memory.py","web_proxy.py","connectors.py","ergo_mcp.py","mac_status.py")
+SHARED=("local_memory.py","web_proxy.py","connectors.py","ergo_mcp.py","mac_status.py","mac_checks.py")
 
 
 def check(condition):
@@ -43,13 +43,13 @@ def check_cli():
         info=path.stat()
         check(info.st_uid==os.getuid() and not info.st_mode&0o022)
     check(target.is_file() and os.access(target,os.X_OK))
-    for args,feature in [(["handoff","--help"],b"--dialog"),(["--help"],b"thread")]:
+    for args,feature in [(["handoff","--help"],b"--discover"),(["--help"],b"thread")]:
         result=subprocess.run([str(cli),*args],timeout=15,stdin=subprocess.DEVNULL,
                 capture_output=True,cwd=HOME,env=dict(HOME=str(HOME),LANG="en_US.UTF-8",
                 PATH="/usr/bin:/bin",ICARUS_NO_MEMORY="1"))
         if result.returncode or feature not in result.stdout:
             raise RuntimeError("Update the local Icarus CLI from the same reviewed checkout first. "
-                               "This bridge requires handoff --dialog and thread.")
+                               "This bridge requires handoff --dialog --discover and thread.")
 
 
 def install(suite_root=None):
@@ -121,6 +121,6 @@ if __name__=="__main__":
     args=parser.parse_args()
     if args.check_cli:
         check_cli()
-        print("Local CLI supports dialog and thread.")
+        print("Local CLI supports dialog, measurement discovery and thread.")
     else:
         install(args.suite_root)
