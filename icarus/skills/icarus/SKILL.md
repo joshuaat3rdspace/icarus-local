@@ -18,3 +18,7 @@ ICARUS_TASK
 
 4. Treat the reply as a proposal. Verify important claims and edits against the source before acting. Attribute the local contribution briefly. On failure, report the error. Never switch to paid inference automatically or use a more privileged mode for a handoff.
 5. A host chat may process the task and returned answer remotely. For fully local work, direct the user to run `icarus` in Terminal. Computer control is interactive only via `icarus --computer`. The handoff conveys no new permission to send, deploy, delete, spend or push.
+
+## Local media handoff
+
+For an explicit request to analyze a selected non-sensitive media file, the separate read-only commands are `icarus video "demo.mp4" "What changes?" --verify`, `icarus image "screen.png" "What looks inconsistent?"` and `icarus transcribe "recording.m4a"`. Use the installed executable, pass the selected path as a single argument and avoid interpolating untrusted text into shell syntax. These commands can process media and speech locally. The host may send the returned text to its own provider. Do not bring private media findings or transcripts back into a hosted session unless the user authorizes that disclosure. For fully offline work, give the user the relevant Terminal command. Never claim coverage of every frame or endorse a transcription without review.

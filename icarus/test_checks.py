@@ -87,6 +87,16 @@ with tempfile.TemporaryDirectory() as tmp:
         self.assertFalse(Path("new.txt").exists())
         self.assertFalse(Path("subfolder").exists())
 
+    def test_trusted_python_secrets_module(self):
+        ok, report = self.script("import secrets\nassert secrets.__name__ == 'secrets'")
+        self.assertTrue(ok, report)
+        if Path("/usr/bin/python3").is_file():
+            ok, report = run_check("/usr/bin/python3 probe.py")
+            self.assertTrue(ok, report)
+        Path("app-secrets.py").write_text("unrelated")
+        ok, _ = self.script("open('app-secrets.py').read()")
+        self.assertFalse(ok)
+
     def test_check_path(self):
         for name in ["test_x.py", "x_test.go", "a/TESTS/check.py", "lib/thing.spec.ts",
                      "fixture.json", "__fixtures__/a.txt", "testdata/thing.snap", "x/conftest.py",

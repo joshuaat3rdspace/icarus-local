@@ -7,9 +7,13 @@ if [[ "$(uname -sm)" != "Darwin arm64" ]]; then
     echo "Icarus is packaged for Apple silicon." >&2
     exit 1
 fi
-for command in uv npm /opt/homebrew/bin/node /usr/bin/sandbox-exec; do
+for command in uv npm /opt/homebrew/bin/node /opt/homebrew/bin/ffmpeg /opt/homebrew/bin/ffprobe /usr/bin/sandbox-exec; do
     command -v "$command" >/dev/null || { echo "Missing $command" >&2; exit 1; }
 done
+if ! /opt/homebrew/bin/ffmpeg -hide_banner -encoders 2>/dev/null | grep -E '[[:space:]]libx264[[:space:]]' >/dev/null; then
+    echo "FFmpeg must include the libx264 encoder for local video review." >&2
+    exit 1
+fi
 check_target() {
     if [[ -e "$1" || -L "$1" ]]; then
         if [[ ! -L "$1" || ! "$1" -ef "$2" ]]; then
@@ -34,6 +38,7 @@ fi
 py="$base/venv/bin/python"
 uv pip install --python "$py" --require-hashes --only-binary :all: -r requirements.lock
 uv pip check --python "$py"
+bash install-speech.sh
 for component in terminal chrome; do
     mkdir -p "$base/$component"
     cp "$component/package.json" "$component/package-lock.json" "$base/$component/"

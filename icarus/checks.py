@@ -31,6 +31,13 @@ _PROFILE = r"""
     (regex #"/[^/]*(credential|secret|password|oauth[-_.]?client)[^/]*$")
     (regex #"/[^/]*(private[-_.]?key|auth[-_.]?token|service[-_.]?account)[^/]*$")
     (regex #"[.](key|pem|p12|pfx|keystore|kdbx|jks)$"))
+(allow file-read* file-read-data (require-all
+    (require-any (subpath "/opt/homebrew/Cellar") (subpath "/usr/local/Cellar")
+                 (subpath "/Library/Frameworks/Python.framework")
+                 (subpath "/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework")
+                 (subpath "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework")
+                 (subpath (param "UV_PYTHON")) (subpath (param "PYENV")))
+    (regex #"/lib/python3[.][0-9]+/secrets[.]py$")))
 (deny mach-lookup (global-name "com.apple.securityd") (global-name "com.apple.security.agent"))
 """
 _CHECK_PATH = re.compile(

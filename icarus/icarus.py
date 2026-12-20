@@ -56,7 +56,7 @@ Only mark items complete with evidence from this run. Separate local success fro
 def catalog():
     """Load bundled skills and opt-in user instructions. No Git worktree required."""
     skills, roles = {}, {}
-    for folder, is_role in ((ROOT / "skills", False), (CONFIG / "skills", False),
+    for folder, is_role in ((ROOT / "skills", False), (ROOT / "agents", True), (CONFIG / "skills", False),
                             (CONFIG / "agents", True)):
         if folder.is_symlink() or not folder.exists():
             continue
@@ -109,15 +109,15 @@ def install_links():
         connect(Path.home() / host / "skills/icarus", ROOT / "skills/icarus")
 
 
-def attachment(filename):
+def attachment(filename, limit=32 * 1024**2):
     root = Path.cwd().resolve()
     p = Path(filename)
     if not filename.isprintable() or p.is_absolute() or ".." in p.parts or any(PRIVATE.search(x) for x in p.parts):
         raise ValueError("Supply a non-sensitive relative workspace file")
     target = root / p
     if (target.resolve() != target or not target.is_file() or
-            target.stat().st_size > 32 * 1024**2):
-        raise ValueError("File missing, linked, or over 32 MiB")
+            target.stat().st_size > limit):
+        raise ValueError(f"File missing, linked, or over {limit // 1024**2} MiB")
     if any((parent / ".git").exists() for parent in target.parents):
         git = ["/usr/bin/git", "-c", "core.fsmonitor=false", "-C", str(target.parent)]
         check = subprocess.run(git + ["check-ignore", "--quiet", "--", target.name],
@@ -293,6 +293,8 @@ def benchmark():
 
 
 def doctor(args, skills, roles):
+    from media import FFMPEG, FFPROBE
+    from speech import WHISPER, MODEL as SPEECH_MODEL, _verify
     print("Icarus 2.0 · Glimmer 1.5 30B · Metal INT4 + vision · 32768 tokens")
     print(f"{len(skills)} skills, {len(roles)} roles. user workflows at {CONFIG}")
     for exe in [CLIENT, SERVER, CHROME, ROOT / "mac_mcp.py", Path("/opt/homebrew/bin/node")]:
@@ -303,6 +305,12 @@ def doctor(args, skills, roles):
     print("This host's macOS permissions", {k: v for k, v in status.items() if isinstance(v, bool)})
     validate_weights(args.verify)
     print("Model SHA-256 verified" if args.verify else "Model files present and sizes match")
+    for dependency in [Path(FFMPEG), Path(FFPROBE), WHISPER, SPEECH_MODEL]:
+        if not dependency.is_file():
+            raise RuntimeError(f"Missing media component {dependency}. Run the installer.")
+    if args.verify:
+        _verify()
+    print("FFmpeg and offline Whisper ready" + (" · speech model SHA-256 verified" if args.verify else ""))
 
 
 def main():
@@ -315,6 +323,19 @@ def main():
     subs.add_parser("chat", help="interactive local session (default)")
     subs.add_parser("quick", help="fast streaming local chat, no tools or saved transcripts")
     subs.add_parser("benchmark", help="time three fixed, locally checked generations")
+    for mode, help_text in [("video", "analyze local video with scene checks and optional speech"),
+                            ("transcribe", "timestamp speech in a local audio or video file"),
+                            ("image", "analyze a local still image")]:
+        sub = subs.add_parser(mode, help=help_text)
+        sub.add_argument("file", help="relative path to a local file in this workspace")
+        if mode != "transcribe":
+            sub.add_argument("prompt", nargs="?", help="question about the media")
+        if mode != "image":
+            sub.add_argument("--start", type=float, default=0, help="start in seconds")
+            sub.add_argument("--end", type=float, help="end in seconds, up to 15 minutes per selection")
+        if mode == "video":
+            sub.add_argument("--no-speech", action="store_true", help="skip audio transcription")
+            sub.add_argument("--verify", action="store_true", help="review timestamped stills in a separate pass")
     ultra = subs.add_parser("ultra", help="deep work with review, or repeat a specified local test until green")
     ultra.add_argument("prompt", nargs="?")
     ultra.add_argument("--edit", action="append", default=[], help="editable source file for the repair loop")
@@ -348,6 +369,10 @@ def main():
         return quick(args.effort)
     if args.mode == "benchmark":
         return benchmark()
+    if args.mode in {"video", "transcribe", "image"}:
+        from media import analyze, MEDIA_LIMIT
+        limit = 32 * 1024**2 if args.mode == "image" else MEDIA_LIMIT
+        return analyze(args, attachment(args.file, limit))
     if args.mode == "ultra" and (args.check or args.edit or args.file):
         if not args.edit or not args.check or args.computer or args.ergo:
             parser.error("The offline repair loop takes --edit and --check together without online tools")

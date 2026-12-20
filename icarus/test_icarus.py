@@ -26,6 +26,9 @@ class IcarusTests(unittest.TestCase):
                 skills, roles = cli.catalog()
             self.assertIn("deep-research", skills)
             self.assertIn("verification", skills)
+            self.assertIn("media-review", skills)
+            self.assertIn("code-review-deep", skills)
+            self.assertIn("work-coordinator", roles)
             self.assertIn("inspect", skills)
             self.assertIn("auditor", roles)
             self.assertNotIn("icarus", skills)
@@ -41,7 +44,7 @@ class IcarusTests(unittest.TestCase):
             (skills / "dangling").mkdir()
             (skills / "dangling/SKILL.md").symlink_to("missing")
             valid, roles = cli.catalog()
-            self.assertFalse(roles)
+            self.assertNotIn("loop", roles)
             self.assertNotIn("linked", valid)
             for name in ("verifier", "title", "icarus"):
                 invalid = agents / (name + ".md")

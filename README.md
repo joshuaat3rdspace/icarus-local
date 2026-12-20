@@ -1,14 +1,16 @@
 # Icarus 2.0
 
-Icarus runs [Meta Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) on an Apple silicon Mac. Start a conversation, ask a question about a local file, compare papers with page citations, or work on a project in the terminal. After setup, local inference works offline without a model API key.
+**Setting up a new Mac?** Follow the [complete setup and LLM handoff guide](SETUP_FOR_AGENTS.md). It includes a copyable agent brief, first-run checks, a disposable coding task and troubleshooting.
+
+Icarus runs [Meta Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) on an Apple silicon Mac. Start a conversation, ask a question about a local file, compare papers with page citations, review video and audio, or work on a project in the terminal. After setup, local inference works offline without a model API key.
 
 **Start with `icarus quick` for conversation or `icarus` for project work.** The project agent can read files and request permission to run commands or make changes. Desktop control and a paid AWS consultation are separate, opt-in modes.
 
 ## Install on a Mac
 
 - Use native arm64 macOS 26.2 or later. [Meta's runtime](https://dev.meta.ai/docs/muse-glimmer/muse-inference) requires Apple silicon. Plan for at least 32 GB of unified memory and leave room for other apps.
-- The two model files total about 18 GB. Allow extra disk space for dependencies, caches and temporary downloads.
-- The installer uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to prepare Python 3.12. It also expects npm, Node 20 or newer at `/opt/homebrew/bin/node`, and macOS `sandbox-exec`. With [Homebrew](https://brew.sh/) installed, run `brew install uv node`. Git is used for ignore checks inside worktrees. Google Chrome is needed for browser control.
+- The Glimmer files total about 18 GB. Whisper base adds about 145 MB. Allow extra disk space for dependencies, caches and temporary downloads.
+- The installer uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to prepare Python 3.12. It also expects npm, Node 20 or newer at `/opt/homebrew/bin/node`, FFmpeg with libx264 and FFprobe in the same Homebrew bin directory, and macOS `sandbox-exec`. With [Homebrew](https://brew.sh/) installed, run `brew install uv node ffmpeg`. Git is used for ignore checks inside worktrees. Google Chrome is needed for browser control.
 
 Keep the checkout in a stable location. Review [the installer](icarus/install.sh) and run these commands from the repository root with internet access.
 
@@ -19,7 +21,7 @@ icarus doctor --verify
 icarus handoff 'Return the word READY in uppercase.'
 ```
 
-Add the PATH line to your shell startup file if needed. The installer prepares a Python environment and npm packages in `~/.local/share/icarus`, downloads the pinned Metal INT4 text and vision export into `~/.cache/huggingface/hub`, and checks both model files against their SHA-256 hashes. It creates links to the launcher and handoff skill. Existing conflicting paths are preserved.
+Add the PATH line to your shell startup file if needed. The installer prepares isolated Python environments for the model and speech and npm packages in `~/.local/share/icarus`, downloads the pinned Metal INT4 text and vision export into `~/.cache/huggingface/hub`, and checks both model files and the Whisper checkpoint against their SHA-256 hashes. It creates links to the launcher and handoff skill. Existing conflicting paths are preserved.
 
 `doctor --verify` checks the installation and hashes. The final command exercises inference. First startup can take several minutes. Icarus starts a local server on demand and stops it when the owning session exits. Leave the owner open while a second command reuses it.
 
@@ -32,6 +34,9 @@ Add the PATH line to your shell startup file if needed. The installer prepares a
 | `icarus -C ./project` | Start in a specific workspace. |
 | `icarus resume` | Continue the previous OpenCode session in the same profile. |
 | `icarus handoff 'Summarize this paragraph…'` | One answer using only the supplied text, optional files and selected instructions. Also accepts stdin. |
+| `icarus video clip.mp4 'What changed?' --verify` | Review video with speech and a separate check of selected stills. |
+| `icarus transcribe meeting.m4a` | Generate an offline timestamped speech transcript. |
+| `icarus image screen.png 'Read the error'` | Analyze a local still image. |
 | `icarus research --file report.pdf 'What supports the conclusion?'` | Search local excerpts and ask for citations. |
 | `icarus exec 'Identify the entry point and cite the source.'` | Run a bounded workspace inspection with shell, edits and subagents disabled. |
 | `icarus ultra 'Investigate the failing tests and verify the fix.'` | Start an interactive session with extra review instructions. |
@@ -43,9 +48,24 @@ Put global options before the command, for example `icarus --effort medium hando
 
 Effort levels are `low`, `medium`, `high` and `xhigh`. More reasoning can delay an answer and consume the output budget. The local server uses a 32,768-token context, one generation at a time and a 4,096-token response limit on low and medium effort. High and xhigh allow 8,192 tokens, including reasoning. Quick and handoff use low effort. Agents and research use medium by default. Ultra uses high. Split long tasks when you reach a limit.
 
+## Video and speech
+
+Choose an explicit relative path inside your current directory. Use short clips for detailed questions. The default video path creates a local, silent 12 fps MP4 proxy and scans the source for visual changes. Glimmer samples the proxy more sparsely. Each section also includes an opening still and up to five change candidates from the source. The coverage line reports which timestamps were chosen. Use `--verify` for a second pass over just those stills, and `--no-speech` to omit audio.
+
+```sh
+icarus video walkthrough.mov 'Where does the workflow break?' --start 60 --end 90 --verify
+icarus video clip.mp4 'Describe the cuts.' --no-speech
+icarus transcribe meeting.m4a --start 30 --end 210
+icarus image screenshot.png 'Read the dialog and identify uncertainties.'
+```
+
+Video and speech accept common MP4, MOV, M4A, WebM, MKV, WAV and MP3 files up to 4 GiB and selections up to 15 minutes, subject to decoder support. Longer video selections are reviewed in roughly one-minute sections followed by a synthesis from excerpts. Still images are limited to 32 MiB and 40 megapixels. Large or long inputs can be slow. Split them into smaller intervals when necessary.
+
+The local Whisper base model transcribes the first audio track. Transcript-only times start at zero for the selected interval. The video command requests original-timeline times. Verify names, numbers and timing in the original. No speech detected does not prove silence. This pipeline cannot certify every frame, assign speaker identity, judge a music mix or guarantee transcription accuracy. If speech fails, the video result labels the gap. Stop and resolve it before relying on dialogue.
+
 ## Research and handoffs
 
-Use relative paths inside the workspace. The attachment filter rejects symlinks, parent traversal, hidden and sensitive-looking paths, files ignored by Git inside a worktree, and files over 32 MiB. Review the actual contents before attaching them. Filename checks cannot identify every secret.
+Use relative paths inside the workspace. The attachment filter rejects symlinks, parent traversal, hidden and sensitive-looking paths and files ignored by Git inside a worktree. Text and research attachments have a 32 MiB file limit. Review the actual contents before attaching them. Filename checks cannot identify every secret.
 
 ```sh
 icarus handoff --file README.md 'Suggest a clearer first paragraph.'
@@ -61,7 +81,17 @@ The installer links the handoff skill into `~/.claude/skills/icarus` and `~/.age
 
 ## Skills and review
 
-The bundled `deep-research` and `verification` skills and the read-only `verifier` subagent use the same local model. A second pass can catch mistakes but cannot replace tests or independent review. Install only trusted Markdown workflows in your own configuration directory.
+A fresh installation discovers **18 local skills and seven roles**. Use `icarus skills` for the installed list or inspect [the workflow files](icarus/skills) and [roles](icarus/agents). These are reusable instructions. They do not include accounts, documents, cloud integrations or proprietary tools. The separate host handoff skill is excluded from the local catalog.
+
+| Work | Bundled skills |
+| --- | --- |
+| Research and quality | deep-research, media-review, verification, investigate |
+| Engineering | code-review-deep, eng-plan-review, security-audit, ship-gate, skill-authoring |
+| Web | web-design-review, web-qa, web-screenshot |
+| Business | analyzing-monthly-finances, consulting-invoicing, managing-notebooklm, tailoring-resumes |
+| Presentations | deck-render-pptx, verify-deck |
+
+Use a specialist directly with `icarus handoff --agent data-analyst --file audit.txt 'Check the totals.'` or select a workflow with `--skill code-review-deep`. Seven roles cover coordination, careers, finance, data, correspondence, operations and source review. Rendering, cloud notebooks and other external services still require the corresponding local software or approved connected tools. The read-only `verifier` subagent uses the same local model. A second pass can catch mistakes but cannot replace tests or independent review. Install only trusted Markdown workflows in your own configuration directory.
 
 | Kind | Location |
 | --- | --- |
@@ -107,6 +137,8 @@ The consultation tool displays the exact question and profile for confirmation. 
 Computer and AWS modes run separately. Both allow outbound connections. AWS mode disables the agent shell. Review any shell commands in computer mode. Use the same flag with `resume` to return to the corresponding session.
 
 ## Verify and maintain
+
+Run `bash icarus/verify.sh --live` from the checkout to verify installation links, model digests, local speech, regression tests, startup timings and a video with a brief flash and spoken information. Use `--chrome` instead to include the loopback browser and handoff checks. The synthetic voice tests require the macOS Samantha voice.
 
 - Close active Icarus sessions before a new project-agent launch or reinstall. Re-run `bash icarus/install.sh` from the checkout to restore missing components.
 - For an optional end-to-end check, run `~/.local/share/icarus/venv/bin/python -B icarus/test_live.py` from the checkout with Chrome installed and no running session. It exercises a local browser fixture and a second CLI handoff.
