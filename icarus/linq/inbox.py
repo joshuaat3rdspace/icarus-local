@@ -20,6 +20,14 @@ PAIR = re.compile(r"Icarus[ \t\r\n]+pair[ \t\r\n]+([0-9a-f]{16})")
 CONFIRM = ("Icarus is connected. Send Icarus help for actions. "
            "Keep sensitive details out of messages. Send STOP to pause.")
 OFFLINE = "I couldn't complete that question safely. Try a short, non-sensitive text question."
+GUIDANCE = ("I couldn't use that message safely. Try a short question without sensitive details "
+            "or links. For private work, open Terminal on your Mac and run icarus. "
+            "Text Icarus help for supported requests.")
+_DECISION = re.compile(r"(?:approve|deny)(?: [a-f0-9]{10})?", re.I | re.ASCII)
+_LEAD = r"^\W*(?:(?:hey )?icarus[,!:]? )?(?:please )?/?"
+_CONTROL = re.compile(_LEAD + r"(?:approve|deny|unpair|pair|stop|cancel|quit|end|unsubscribe|opt[ -]?out)\b"
+                      r"|\b(?:approve|deny|pair)\W+[a-f0-9]{4,}\b|\bicarus pair\b")
+_RECORD = re.compile(_LEAD + r"(?:stage|details|replace|forget)\b")
 MAX_AGE = 600
 PENDING = ("queued", "working")
 
@@ -43,7 +51,7 @@ def timestamp(value):
     return parsed.timestamp()
 
 
-def read_event(event, cfg, now):
+def read_event(event, cfg, now, *, allow_chat=False):
     """The sender, device and destination come from provider metadata alone."""
     require(event["event_type"] == "message.received" and
             event["partner_id"] == cfg["partner"], "account")
@@ -61,18 +69,24 @@ def read_event(event, cfg, now):
     require(type(parts) is list and len(parts)==1 and parts[0]["type"]=="text", "parts")
     raw = parts[0]["value"]
     require(type(raw) is str and 0 < len(raw) <= 2000, "size")
-    text = raw.replace("\u00a0", " ").replace("\u202f", " ").strip(" \r\n\t")
+    raw = raw.replace("\u00a0", " ").replace("\u202f", " ")
+    text = raw.strip(" \r\n\t")
     # Copying the displayed phrase on iOS can insert a newline before the nonce.
-    # Only the exact enrollment grammar can span lines. Compare its digest below.
+    # Only the exact enrollment grammar can span lines during local enrollment.
     match = PAIR.fullmatch(text)
     if match:
         text = "Icarus pair " + match[1]
+    elif allow_chat and ("\n" in raw or "\r" in raw):
+        # Preserve even outer newlines until the job is bound to chat only.
+        # Stripping them here could turn a pasted block into a command.
+        text = raw.replace("\r\n", "\n").replace("\r", "\n").replace("\t", " ")
     health = (chat.get("health_status") or {}).get("status")
     if health=="OPTED_OUT":
         raise Denied("opted_out")
     require(health=="HEALTHY", "health")
     require(all(x.get("service")=="iMessage" for x in (line,sender,m)), "protocol")
-    require(text.isprintable() and text, "content")
+    require(text.replace("\n", " ").isprintable() and text.strip()
+            and (allow_chat or "\n" not in text), "content")
     sent = min(timestamp(m["sent_at"]),timestamp(event["created_at"]))
     require(-30 <= now-sent < MAX_AGE and
             all(-30 <= now-timestamp(x) < MAX_AGE for x in (m["sent_at"],event["created_at"])), "time")
@@ -81,6 +95,31 @@ def read_event(event, cfg, now):
             "device_absent")
     require(m.get("device_status") in ("known","first_contact","new"), "device_status")
     return (event["event_id"],m["id"],chat["id"],digest(device),m["device_status"],sent,text)
+
+
+def _owner_input(assistant, text):
+    """Classify only after authenticating the live owner, chat and paired device."""
+    multiline = "\n" in text
+    normal = worker._normalize(text)
+    if not _DECISION.fullmatch(text):
+        require(not _CONTROL.search(normal), "filtered")
+    if multiline:
+        # Check both wrapped sentences and credentials split mid-word by a paste.
+        flat = " ".join(text.split())
+        lines = text.split("\n")
+        joined = worker._normalize("".join(line.strip() for line in lines))
+        for part in (normal, joined, *(worker._normalize(line) for line in lines)):
+            require(not _CONTROL.search(part) and not _RECORD.search(part), "filtered")
+        if (callable(getattr(assistant, "plain_chat", None)) and worker.permitted(flat)
+                and not worker._PRIVATE.search(joined) and assistant.allowed(flat)):
+            return "chat", flat
+    elif assistant.allowed(text):
+        return "question", text
+    else:
+        # Don't send feedback about a malformed authorization or record ID.
+        require(not _RECORD.search(normal) and not _DECISION.fullmatch(text), "filtered")
+    # Queue a fixed response under the ordinary limits, never the rejected input.
+    return "guidance", ""
 
 
 class Inbox:
@@ -150,10 +189,11 @@ class Inbox:
         with self.lock, self.db:
             self.clean()
             try:
-                ev,mid,chat,device,trust,sent,text=read_event(event,self.cfg,self.now())
+                state=self.get("mode")
+                ev,mid,chat,device,trust,sent,text=read_event(
+                    event,self.cfg,self.now(),allow_chat=bool(self.assistant and state in ("active","confirming")))
                 require(not self.db.execute("SELECT 1 FROM jobs WHERE event=? OR mid=?",(ev,mid)).fetchone(),
                         "duplicate")
-                state=self.get("mode")
                 if OPTOUT.fullmatch(text):
                     if state in ("active","confirming"):
                         require(self.get("chat")==chat and self.get("device")==device and trust=="known","unpaired")
@@ -179,12 +219,17 @@ class Inbox:
                         "SELECT 1 FROM jobs WHERE mid=? AND kind='pair' AND state='sending'",
                         (self.get("pairing"),)).fetchone()), "not_ready")
                     require(self.get("chat")==chat and self.get("device")==device and trust=="known","unpaired")
-                    allowed=self.assistant.allowed if self.assistant else worker.permitted
-                    require(not text.casefold().startswith("icarus pair ") and allowed(text),"filtered")
+                    if self.assistant:
+                        kind,text=_owner_input(self.assistant,text)
+                    else:
+                        require(not text.casefold().startswith("icarus pair ") and worker.permitted(text),"filtered")
+                        kind="question"
                     n=self.db.execute("SELECT count(*) FROM jobs WHERE received>?",(self.now()-60,)).fetchone()[0]
                     load=self.db.execute("SELECT count(*) FROM jobs WHERE state IN ('queued','working','sending')").fetchone()[0]
-                    require(n<6 and load<3, "busy")
-                    kind="question"
+                    # A seventh quick follow-up can be the answer to our own
+                    # preview. Defer eligible paired requests in the existing
+                    # encrypted queue. Never extend their original deadlines.
+                    require(load<3 and (n<6 or (self.assistant and kind in ("question","chat"))), "busy")
                 nonce=os.urandom(12)
                 aad=json.dumps([ev,mid,chat,kind]).encode()
                 payload=nonce+self.cipher.encrypt(nonce,text.encode(),aad)
@@ -202,8 +247,15 @@ class Inbox:
     def claim(self):
         with self.lock,self.db:
             self.clean()
-            r=self.db.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY received LIMIT 1").fetchone()
+            r=self.db.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY received,rowid LIMIT 1").fetchone()
             if not r: return None
+            if self.assistant:
+                now=self.now()
+                starts=[t for t in json.loads(self.get("starts","[]")) if t>now-60]
+                if len(starts)>=6 and r["kind"]!="pair":
+                    return None
+                # Store only recent timestamps. The rate window survives restarts.
+                self.set(starts=json.dumps((starts+[now])[-6:]))
             self.db.execute("UPDATE jobs SET state='working' WHERE mid=?",(r["mid"],))
             return r
 
@@ -225,15 +277,28 @@ class Inbox:
             text=self.cipher.decrypt(blob[:12],blob[12:],aad).decode()
             if mode=="confirming": reply=CONFIRM
             elif self.assistant:
-                require(self.assistant.allowed(text),"filtered")
                 require(safe(),"cancelled")
                 try:
-                    reply=self.assistant.respond(self,generation,r,p,text,safe)
+                    if r["kind"]=="guidance":
+                        require(not text,"filtered")
+                        reply=GUIDANCE
+                    elif r["kind"]=="chat":
+                        # Never feed flattened text through the action router, even on restart.
+                        chat=getattr(self.assistant,"plain_chat",None)
+                        if callable(chat) and worker.permitted(text) and self.assistant.allowed(text):
+                            reply=chat(self,generation,r,text,safe)
+                        else:
+                            reply=GUIDANCE
+                    else:
+                        require(r["kind"]=="question","filtered")
+                        current,_=_owner_input(self.assistant,text)
+                        reply=(self.assistant.respond(self,generation,r,p,text,safe)
+                               if current=="question" else GUIDANCE)
                     require(type(reply) is str and 0<len(reply)<=500 and reply.isprintable(),"filtered")
                 except (ValueError,RuntimeError,TypeError,OSError,KeyError,IndexError,subprocess.SubprocessError):
                     reply="That task did not finish. Check the Mac before retrying any action. Send Icarus help for examples."
             else:
-                require(worker.permitted(text),"filtered")
+                require(r["kind"]=="question" and worker.permitted(text),"filtered")
                 require(safe(),"cancelled")
                 try:
                     reply=model(text)

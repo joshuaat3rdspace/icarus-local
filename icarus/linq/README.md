@@ -2,23 +2,28 @@
 
 The [setup walkthrough for a new Mac](SETUP.md) covers the base installation, Linq enrollment, owner pairing, permissions, live checks, recovery and an agent handoff. The add-on is optional. Local Icarus still works offline. Texting requires an awake, online Mac with its owner logged in.
 
+Already paired? See [upgrade and rollback](SETUP.md#8-upgrade-and-hand-back) before installing a new bridge. The old `v2.1.0` tag lacks the required CLI support.
+
 Messages pass through Linq. Keep credentials, sign-in codes, payment instructions, sensitive records and confidential work out of this channel. A blue bubble does not protect the entire path. [Linq can choose a different return protocol per message](https://docs.linqapp.com/channel/imessage/guides/messaging/protocol-selection/). The bridge accepts signed iMessage requests from one enrolled phone number, device and direct chat. It checks receipts and pauses on detected downgrades. It cannot recall a message the carrier has already received.
 
 ## Choose where to work
 
 * **In Terminal**, run `icarus quick` for offline conversation, `icarus` for interactive project work or `icarus exec 'Find the entry point.'` for read-only inspection. Local files can go directly to `icarus image`, `icarus video`, `icarus transcribe` or `icarus research --file`. These modes work without pairing. See the [full CLI reference](../../README.md#choose-a-command).
-* **By iMessage**, send one fresh line at a time. Try `What can you do?` or `Icarus help`. Common phrases select specific actions. Use the command forms below if a phrase is unclear. A draft, webpage, quoted approval or previous turn cannot authorize an action.
+* **For the same conversation in Terminal**, run [`icarus thread`](CONVERSATION.md) and authenticate. Ordinary questions and answers enter the pairing's encrypted chat. A separately confirmed local profile read stays out of the chat. The window sends no messages and cannot authorize phone actions.
+* **By iMessage**, try `What can you do?` or `Icarus help`. Send each tool request or approval on one line. A safe multiline paste is conversation only. A draft, webpage, quoted approval or previous turn cannot authorize an action.
 * **At the Mac**, grant new access and supervise broader work. Phone approvals cover only the action shown in that preview. There is no remote shell. Even `exec PROJECT QUESTION` on the phone requests a read-only source review.
 
 ## Try it from the paired phone
+
+Short follow-ups work in context. Follow `calendar today` with `And tomorrow?`. After a profile status check, ask `My writing style` to request a preview. During a matching preview, `Why?` or `I already asked you` can bring back the explanation. A casual `yes` never grants permission. See [how context expires and what is shared](CONVERSATION.md).
 
 | Text to send | What happens |
 | --- | --- |
 | `Write a friendly two-sentence meeting reminder.` | Local Muse drafts a reply. Follow up with `Make it shorter.` |
 | `remember I prefer brief answers` | Saves one encrypted phone preference. `memories` lists IDs. Use `replace ID NEW TEXT` or `forget ID`. |
-| `resume` or `clear chat` | Continue recent phone chat or clear its six turns and remaining pages. Phone preferences remain. Terminal sessions stay separate. |
+| `resume` or `clear chat` | Continue recent chat or clear conversation turns, topic context and remaining reply pages, including shared thread context. Saved preferences, reports and pending approvals remain. |
 | `more` | Continues a longer reply for up to 30 minutes. |
-| `ultra Compare the two options I gave you and check your reasoning.` | Runs a draft and a fresh local review. No web access or hidden tool calls in this step. |
+| `ultra Compare the two options I gave you and check your reasoning.` | Runs a draft and a second local pass with the same question and context. No web access or tool calls in this step. |
 | `Can you list my skills?`, `skills` or `roles` | Lists the installed workflows. Use `skill NAME TASK` or `role NAME TASK` with an exact listed name. |
 | `Use the deep-research skill to plan a study of urban shade.` or `Ask the finance analyst to compare monthly and annual pricing.` | Applies workflow guidance to a local answer. Neither request contacts anyone or starts a web search. |
 | `Do you have access to my profile?` | Checks optional [profile enrollment](PROFILE.md). Disabled by default. Once enabled, `profile writing`, `profile work` and `profile decisions` each request approval to return one reviewed entry verbatim. |

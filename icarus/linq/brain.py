@@ -18,18 +18,59 @@ import worker
 PROFILE = Path.home() / ".config/icarus/phone-profile.json"
 PIN = Path.home() / ".local/share/icarus/linq/profile.pin"
 TOPICS = ("writing", "work", "decisions")
-MISSING = ("I can't verify an enabled phone profile for this pairing. Review the file on the Mac "
-           "and run icarus-text profile-enable. No profile text was shared.")
-HINT = "Try profile writing, profile work or profile decisions. Each entry needs a separate approval."
+MISSING = ("I can't verify a phone profile for this pairing. Review your entries on the Mac "
+           "and run icarus-text profile-enable.")
+HINT = "Which profile entry would you like? Writing, work or decisions?"
 
-_PROFILE = r"(?:(?:my|the) )?(?:(?:icarus|local|phone) )?profile"
+_PROFILE = r"(?:(?:my|the) )?(?:(?:icarus|local|phone|reviewed) )?profile"
+_ACCESS = (rf"(?:(?:do )?you (?:should |must )?(?:still |already )?have|"
+           rf"i (?:thought|think|know|was told) you (?:still |already )?(?:had|have))"
+           rf" access(?: to {_PROFILE})?(?: now| already| still)?")
+_INTRO = re.compile(rf"^(?:{_ACCESS}|(?:you can )?(?:still )?(?:access|see|read) {_PROFILE})"
+                    r"(?:,? right)?[.?!,] (?:if so,? )?(.+)$")
 _STATUS = re.compile(
-    rf"(?:(?:(?:do )?you have access to|can you (?:access|see|read|use)) )?{_PROFILE}(?: status)?"
-    rf"|is {_PROFILE} (?:available|connected|enabled)")
-_LIST = re.compile(rf"(?:(?:list|show)(?: me)? )?{_PROFILE} (skills|roles)")
+    rf"(?:(?:still )?(?:access|see|read|use|have access to)|do you know|are you connected to) {_PROFILE}"
+    rf"|{_PROFILE}(?: status)?|is {_PROFILE} (?:still )?(?:available|connected|enabled|set up)")
+_LIST = re.compile(rf"(?:(?:list|show)(?: me)? )?{_PROFILE} (skills|roles)"
+                   rf"|(?:list|show)(?: me)? (?:the )?(skills|roles) (?:on|in|from) {_PROFILE}")
+_HELP = re.compile(
+    r"what (?:can you (?:do(?: for me| here| by text| over (?:imessage|text)| from here)?|help (?:me )?with)|"
+    r"are (?:all )?your (?:capabilities|abilities|features)|can i (?:ask you|do here)|"
+    r"do you (?:have access to|support))|how can you help(?: me)?|"
+    r"(?:show|tell) me (?:what you can do|your capabilities)|profile help|"
+    r"what can you do with my profile")
+_TOPIC = {
+    "writing": re.compile(r"writing(?: style| preferences| voice| tone)?|tone(?: of voice)?|voice|"
+                          r"communication style|how i (?:(?:like|prefer) to )?(?:write|communicate)|"
+                          r"the way i write"),
+    "work": re.compile(r"work(?:ing)?(?: style| habits| preferences| process)?|workflow|"
+                       r"how i (?:(?:like|prefer) to )?work|the way i work"),
+    "decisions": re.compile(r"decisions?|decision(?:[- ]making)?(?: style| rules| process| preferences| criteria)?|"
+                            r"how i (?:(?:like|prefer) to )?(?:decide|make decisions)|the way i make decisions"),
+}
+_QUESTIONS = {
+    "writing": "What does my profile say about my writing style?",
+    "work": "What does my profile say about how I work?",
+    "decisions": "What does my profile say about how I make decisions?",
+}
 _LOOKUP = re.compile(
-    rf"(?:what does {_PROFILE} say about |(?:show(?: me)? |check |read )?{_PROFILE}[: ]+)"
-    r"(?:my )?(writing(?: style| preferences)?|work(?: style| preferences)?|decisions?|decision rules)")
+    rf"(?:what (?:does|did) {_PROFILE} (?:say|tell you|have)(?: (?:about|on|for))?|"
+    rf"what(?: is|'s) in {_PROFILE}(?: (?:about|on|for))?|"
+    rf"(?:(?:show(?: me)?|check|read|use|look up|tell me about|summarize) )?{_PROFILE}"
+    rf"(?: (?:about|on|for))?)(?:[: ,]+(.+))?")
+_SOURCE = re.compile(rf"^(?:based on|according to|from|in|using) {_PROFILE}[,:]? |"
+                     rf" (?:based on|according to|from|in) {_PROFILE}$")
+_ASK = re.compile(
+    r"(?:(?:what(?: is|'s| are)|show me|tell me about|describe|remind me of) my |"
+    r"what (?:do you know|can you tell me|do you remember) about (?:my )?|"
+    r"tell me (?:about )?(?=how i )|remind me (?=how i ))(.+)")
+_HOW = re.compile(r"how do i ((?:(?:like|prefer) to )?(?:work|write|communicate|decide|make decisions))")
+_GENERAL = re.compile(r"what (?:do you know|can you tell me|do you remember) about (?:me|my profile)|"
+                      r"(?:show me|what are) my (?:saved |reviewed )?profile (?:entries|preferences)|"
+                      r"what(?: is|'s) my profile")
+_NOT_REQUEST = re.compile(
+    r"""[“”"‘`;/\\|]|(?:^| )'|\b(?:approve|deny|ignore|never|not|draft|don't|do not|"""
+    r"forward|send|contacts?|addresses|accounts?|bank|payroll|medical|patient|confidential)\b")
 _BLOCKED = re.compile(
     r"\b(?:approve|deny|confirm|pair|unpair|stop|reply|authorize|grant|permission|trigger|ignore|"
     r"bank|medical|health|patient|payroll|salary|financial|social security|account|address|"
@@ -41,24 +82,69 @@ def _words(text):
     if type(text) is not str or not 0 < len(text) <= 2000 or not text.isprintable():
         return ""
     value = " ".join(text.strip().lower().replace("’", "'").split())
-    value = re.sub(r"^(?:(?:hey )?icarus[,!:]? )?(?:and )?(?:(?:could|would|can) you )?(?:please )?",
+    value = re.sub(r"^(?:(?:hey )?icarus[,!:]? )?(?:and |so,? )?(?:please,? )?"
+                   r"(?:(?:could|would|can|will) you )?(?:please,? )?",
                    "", value)
-    return value.removesuffix("?").removesuffix(".")
+    return re.sub(r"(?:,? please)?[?.!]*$", "", value)
+
+
+def _entry(words):
+    words = words.removeprefix("my ").removesuffix(" is").removesuffix(" entry")
+    return next((name for name, pattern in _TOPIC.items() if pattern.fullmatch(words)), None)
+
+
+def _classify(text):
+    words = _words(text)
+    if not words or worker._PRIVATE.search(words) or _NOT_REQUEST.search(words):
+        return None, None
+    # Only an explicit access statement may introduce a second request. Never
+    # search arbitrary messages for a matching phrase or execute both parts.
+    lead = _INTRO.fullmatch(words)
+    if lead:
+        rest = _words(lead[1])
+        if "profile" in words[:lead.start(1)]:
+            rest = rest.replace("what does it say", "what does my profile say", 1)
+        words = rest
+    bare = words.removesuffix(" now").removesuffix(", right")
+    if _STATUS.fullmatch(bare) or ("profile" in bare and re.fullmatch(_ACCESS, bare)):
+        return "status", None
+    if _HELP.fullmatch(words):
+        return "help", None
+    if match := _LIST.fullmatch(words):
+        return match[1] or match[2], None
+    if _GENERAL.fullmatch(words):
+        return "lookup", None
+    if match := _LOOKUP.fullmatch(words):
+        return "lookup", _entry(match[1] or "")
+    subject = _SOURCE.sub("", words)
+    if match := _ASK.fullmatch(subject):
+        name = _entry(match[1])
+        return ("lookup" if name or subject != words else None), name
+    if match := _HOW.fullmatch(subject):
+        return "lookup", _entry("how i " + match[1])
+    if subject != words:
+        return "lookup", _entry(subject)
+    # No standalone tool request from a bare noun. The caller can use topic()
+    # to resolve a direct answer to its own recent clarification question.
+    followup = re.sub(r"^(?:what about |how about |what does it say about |the )", "", words)
+    return None, _entry(words) or _entry(followup)
 
 
 def intent(text):
     """Classify only direct requests. Never infer an approval or a file path."""
-    words = _words(text)
-    if words in ("what can you do", "what can you help me with", "what are your capabilities",
-                 "what can you do for me", "what can i ask you", "profile help"):
-        return "help"
-    if _STATUS.fullmatch(words) or re.fullmatch(rf"(?:access|see|read|use) {_PROFILE}", words):
-        return "status"
-    if match := _LIST.fullmatch(words):
-        return match[1]
-    if _LOOKUP.fullmatch(words) or re.fullmatch(rf"(?:what does {_PROFILE} say about |{_PROFILE} )[^?]+", words):
-        return "lookup"
-    return None
+    return _classify(text)[0]
+
+
+def topic(text):
+    """One exact topic from a request or a fresh answer to a topic prompt."""
+    return _classify(text)[1]
+
+
+def question(topic):
+    """Construct a new lookup from a known topic, never carry arbitrary text."""
+    if type(topic) is not str or topic not in _QUESTIONS:
+        raise ValueError("Unknown profile topic")
+    return _QUESTIONS[topic]
 
 
 def _require(ok):
@@ -143,7 +229,7 @@ def configure(action, store, authenticate):
                 with os.fdopen(os.open(staged, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as out:
                     out.write(sealed)
                 os.replace(staged, PIN)
-        return "Phone profile enabled for this pairing. Try profile writing."
+        return "Phone profile enabled for this pairing."
     except (OSError, RuntimeError, EOFError, ValueError) as exc:
         raise ValueError("Check profile format, permissions, pairing and local approval") from exc
 
@@ -161,42 +247,53 @@ def _verified(store, topic=None):
 
 
 def route(store, row, kind, question, catalog, control):
-    if kind in ("skills", "roles", "status", "help"):
+    if kind == "help":
+        return ("I can draft replies, check connected mail or calendars and review registered projects. "
+                "Sending mail or running tests needs confirmation. Hands-on browser and computer tasks "
+                "need your review on the Mac.")
+    if kind in ("skills", "roles"):
         try:
             skills, roles = catalog()
         except (ValueError, OSError, subprocess.SubprocessError):
             return "I can't verify the current workflows on this Mac."
-        if kind in ("skills", "roles"):
-            return ", ".join(roles if kind == "roles" else skills) or "No matching workflows found."
-        headline = f"I can see {len(skills)} skills and {len(roles)} roles. "
-        if kind == "help":
-            return (headline + "Ask about your calendar, check your inbox, draft text or run Icarus tests. "
-                    "Sending mail and running tests need confirmation. Broader tasks need Mac review. "
-                    "Ask about my profile to check optional phone profile access.")
+        return ", ".join(roles if kind == "roles" else skills) or "No matching workflows found."
+    if kind == "status":
         try:
-            _verified(store)
+            record, _ = _verified(store)
         except (OSError, ValueError, RuntimeError, InvalidTag):
-            return headline + MISSING
-        return "Yes. This pairing can request your reviewed phone profile. " + headline + HINT
-    match = _LOOKUP.fullmatch(_words(question))
-    if kind != "lookup" or not match or control.search(question) or not worker.permitted(question):
+            return MISSING
+        enabled = [name for name in TOPICS if name in record["topics"]]
+        if len(enabled) == 1:
+            return f"Yes. I can share your reviewed {enabled[0]} entry with your approval."
+        choices = ", ".join(enabled[:-1]) + " or " + enabled[-1]
+        return f"Yes. I can share one reviewed entry with your approval. Which would you like, {choices}?"
+    name = topic(question)
+    if kind != "lookup" or not name or control.search(question) or not worker.permitted(question):
         return HINT
-    topic = match[1].split()[0]
-    if topic == "decision":
-        topic = "decisions"
     try:
-        record, revision = _verified(store, topic)
+        record, revision = _verified(store, name)
     except (OSError, ValueError, RuntimeError, InvalidTag):
         return MISSING
-    if topic not in record["topics"]:
-        return "That entry was not enabled on your Mac."
-    return actions.propose(store, row, "brain", dict(topic=topic, revision=revision, record=record),
-                           f"Read your reviewed profile entry for {topic} on this Mac and send that entire "
-                           "entry verbatim through Linq to this chat, up to 300 characters.")
+    if name not in record["topics"]:
+        return f"The {name} entry is not enabled on this Mac."
+    return actions.propose(store, row, "brain", dict(topic=name, revision=revision, record=record),
+                           f"Send your full reviewed {name} entry from this Mac to this chat through Linq? "
+                           "Up to 300 characters, verbatim.")
+
+
+def local_request(store, name):
+    """Prepare a local-only read of one enabled topic. No phone approval is created."""
+    try:
+        _require(name in TOPICS)
+        record, revision = _verified(store, name)
+        _require(name in record["topics"])
+        return dict(topic=name, revision=revision, record=record)
+    except InvalidTag:
+        raise ValueError("Profile unavailable") from None
 
 
 def execute(spec, cancelled):
-    """Only called by actions after fresh delivery checks and consuming the approval."""
+    """After a single phone approval or separate, authenticated local consent."""
     if cancelled():
         raise ValueError("Cancelled")
     try:

@@ -19,7 +19,7 @@ LINK=HOME/".local/bin/icarus-text"
 FILES=("inbox.py","provider.py","relay.mjs","service.py","transport.py","vault.py","worker.py",
        "actions.py","assistant.py","desktop.py","organizer.py","phone_mcp.py","phone_store.py",
        "project.py","research.py","review.py","suites.py","brain.py","natural.py",
-       "requests_local.py","media_jobs.py","diagnostics.py")
+       "requests_local.py","media_jobs.py","diagnostics.py","conversation.py","standby.py","thread_chat.py")
 SHARED=("local_memory.py","web_proxy.py","connectors.py","ergo_mcp.py")
 
 
@@ -34,8 +34,26 @@ def put(dest,data,mode):
     os.replace(f.name,dest)
 
 
+def check_cli():
+    """Probe the launcher actually used by the listener, before writing anything."""
+    cli=HOME/".local/bin/icarus"
+    target=cli.resolve(strict=True)
+    for path in (cli.parent,target.parent,target):
+        info=path.stat()
+        check(info.st_uid==os.getuid() and not info.st_mode&0o022)
+    check(target.is_file() and os.access(target,os.X_OK))
+    for args,feature in [(["handoff","--help"],b"--dialog"),(["--help"],b"thread")]:
+        result=subprocess.run([str(cli),*args],timeout=15,stdin=subprocess.DEVNULL,
+                capture_output=True,cwd=HOME,env=dict(HOME=str(HOME),LANG="en_US.UTF-8",
+                PATH="/usr/bin:/bin",ICARUS_NO_MEMORY="1"))
+        if result.returncode or feature not in result.stdout:
+            raise RuntimeError("Update the local Icarus CLI from the same reviewed checkout first. "
+                               "This bridge requires handoff --dialog and thread.")
+
+
 def install(suite_root=None):
     os.umask(0o077)
+    check_cli()
     check(ROOT.resolve()==ROOT and ROOT.stat().st_uid==os.getuid() and not ROOT.stat().st_mode&0o077)
     check(PYTHON.is_file() and (ROOT/"client/node_modules/@linqapp/cli").is_dir())
     check(AGENT.parent.resolve()==AGENT.parent and LINK.parent.resolve()==LINK.parent)
@@ -98,4 +116,10 @@ exec /usr/bin/env -i HOME="$HOME" PATH=/usr/bin:/bin:/opt/homebrew/bin LANG=en_U
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--suite-root",type=Path,help="Use only the pinned, public Icarus test files here")
-    install(parser.parse_args().suite_root)
+    parser.add_argument("--check-cli",action="store_true",help="Check CLI compatibility only")
+    args=parser.parse_args()
+    if args.check_cli:
+        check_cli()
+        print("Local CLI supports dialog and thread.")
+    else:
+        install(args.suite_root)

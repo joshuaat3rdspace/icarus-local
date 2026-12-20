@@ -1,6 +1,8 @@
 # Set up Icarus by iMessage on a new Mac
 
-This optional add-on connects one iPhone to one Icarus 2.1 installation. The Mac runs Muse and initiates an outbound connection to Linq. The owner starts the conversation. No public web server, tunnel, hosted model, access to the Mac's Messages database or Full Disk Access is needed.
+This optional add-on connects one iPhone to one Icarus installation. The Mac runs Muse and initiates an outbound connection to Linq. The owner starts the conversation. No public web server, tunnel, hosted model, access to the Mac's Messages database or Full Disk Access is needed.
+
+**Existing installation?** Start with [upgrade and rollback](#8-upgrade-and-hand-back). The original `v2.1.0` tag predates the bridge. Use the base CLI and adapter from the same reviewed checkout. Check for the actual commands even if the displayed version number is unchanged.
 
 **Use this only for information you are comfortable sharing with a messaging provider.** Linq handles the messages. Its [delivery protocol](https://docs.linqapp.com/channel/imessage/guides/messaging/protocol-selection/) can change per message, including fallback to SMS. A blue bubble does not establish a private channel all the way to Muse. Never text passwords, authentication codes, regulated records, customer data or payment instructions. Consult the [provider's privacy policy](https://linqapp.com/policies/privacy-policy) and [plan limits](https://linqapp.com/pricing) before signup. A managed Mac may require organizational approval.
 
@@ -33,12 +35,13 @@ test -x /usr/bin/codesign && test -x /usr/bin/sandbox-exec
 /opt/homebrew/bin/npm --version
 "$HOME/.local/share/icarus/venv/bin/python" -IB --version
 icarus --version
+"$HOME/.local/share/icarus/venv/bin/python" -IB icarus/linq/install.py --check-cli
 icarus doctor --verify
 icarus skills
 printf '%s\n' 'What is 2 plus 3? Reply with one digit.' | icarus handoff
 ```
 
-Require a verified model and an actual answer of `5`. The local handoff should work without a Linq account. Use the base guide's `bash icarus/verify.sh --live` for a fuller local test. Do not disconnect a remote support session to check offline operation.
+Require `Local CLI supports dialog and thread.`, a verified model and an actual answer of `5`. The compatibility check probes the listener's real launcher at `~/.local/bin/icarus` for `handoff --dialog` and `thread`. The installer repeats this check before writing the adapter. The local handoff works without a Linq account. Use the base guide's `bash icarus/verify.sh --live` for a fuller local test. Do not disconnect a remote support session to check offline operation.
 
 Before continuing, check for existing state without opening any credential file.
 
@@ -57,6 +60,7 @@ Review [bootstrap.py](bootstrap.py), the checked-in [npm manifest](client/packag
 
 ```sh
 "$HOME/.local/share/icarus/venv/bin/python" -IB icarus/linq/bootstrap.py
+"$HOME/.local/share/icarus/venv/bin/python" -IB -m unittest discover -s icarus -p 'test_phone_*.py' -v
 "$HOME/.local/share/icarus/venv/bin/python" -IB -m unittest discover -s icarus/linq -v
 ```
 
@@ -69,7 +73,7 @@ ICARUS_LINQ_TEST_VAULT=1 ICARUS_ORGANIZER_TEST_NATIVE=1 \
   "$HOME/.local/share/icarus/venv/bin/python" -IB -m unittest discover -s icarus/linq -v
 ```
 
-Review results for routing, approval boundaries, diagnostics, profile enrollment and media handling. These tests do not verify a real account, delivery to a phone, Mail submission, access to a calendar or approval by the owner.
+Review results for dialogue validation, standby, shared Terminal chat, follow-ups, approval boundaries, diagnostics, profile enrollment and media handling. These tests do not verify a real account, delivery to a phone, Mail submission, access to a calendar or approval by the owner.
 
 ## 3. Enroll privately
 
@@ -103,17 +107,18 @@ The installer stages the adapter and compiles native helpers. The per-user launc
 icarus-text pair
 ```
 
-On the enrolled iPhone, start a direct blue iMessage to the displayed line. Send the displayed phrase within 15 minutes from the enrolled phone number. Check the iPhone's Send & Receive settings if it sends from an Apple Account email instead. Wait for a connection reply. A wrap before the code is accepted. Keep normal commands on one line. Do not send the phrase through another app, group, forwarded thread or agent.
+On the enrolled iPhone, start a direct blue iMessage to the displayed line. Send the displayed phrase within 15 minutes from the enrolled phone number. Check the iPhone's Send & Receive settings if it sends from an Apple Account email instead. Wait for a connection reply. A wrap before the code is accepted. Keep commands and approvals on one line. Eligible multiline pastes are conversation only. Do not send the phrase through another app, group, forwarded thread or agent.
 
 Text `What is 2 plus 3? Reply with one digit.` Wait for the real answer. Confirm `5` appears **on the phone in the same thread** and run `icarus-text check` on the Mac. Require active pairing, zero pending jobs and a delivered or read receipt. A receipt for the earlier pairing confirmation alone does not verify the question. Save the contact only after checking the thread.
 
 ## 5. Verify routing, approvals and an offline test run
 
-Allow each reply to finish before sending the next command. The listener admits at most six requests in a rolling minute and three outstanding jobs. Space the checks across multiple minutes. If status reports `busy`, wait for capacity and verify the original outcome before retrying.
+Allow each reply to finish before sending the next command. The listener starts up to six requests in a rolling minute. Further eligible requests can wait in the encrypted queue, with at most three outstanding jobs in total. Input needing safety guidance can still be refused at intake. Waiting does not extend a message's ten-minute deadline or a preview's five-minute approval window. A verified `STOP` bypasses the queue and clears pairing. If status reports `busy`, verify the original outcome before retrying.
 
 1. Text `What can you do?` and `Can you list my skills?`. Compare the workflow list with `icarus skills` in Terminal. Use `more` for the next page. Text `Use the deep-research skill to plan a study of urban shade.` and check that it returns a plan. A skill provides instructions. Public web research is a separate request.
 2. Text `What version are you running?`. Check the full preview, then reply with the exact `APPROVE ID` phrase it provides. Compare the response with `icarus --version`. Text `Check Icarus health` and compare its approved summary with `icarus doctor`. See the [diagnostic list](README.md#check-the-installation) for model verification, benchmarking, Chrome registration and signed release checks.
 3. Text `Do you have access to my profile?`. A new installation should report no verified profile. Enable it only if the owner wants the opt-in lookup in step 6.
+4. Follow [the phone-to-Terminal conversation test](CONVERSATION.md#verify-continuity-with-harmless-text) to verify the correction travels both ways. Confirm `icarus thread` requires local authentication and that its reply stays in Terminal. The paired phone can use ordinary Terminal dialogue as context later.
 
 ### Test a registered checkout
 
@@ -193,13 +198,15 @@ The Mac must be awake, online and logged into the enrolled macOS account. The sc
 | Observation | Next check |
 | --- | --- |
 | No reply | Check `icarus-text status`, then `icarus-text check`. Verify an active owner, one subscription and the same direct iMessage thread. Give the local model time to load. |
+| Missing `thread` or unrecognized `--dialog` | Run the step 1 CLI check from the new checkout. Update the actual launcher before reinstalling the adapter. |
+| Follow-up lost context | Use `/last` in a private `icarus thread` session. Check the current pairing, then restate the specific topic. Tool reports are kept outside shared dialogue. |
 | Pairing expired, device absent or unfamiliar | Use a fresh message from the enrolled iPhone. [Device metadata](https://docs.linqapp.com/channel/imessage/guides/messaging/sender-devices/) can be absent. Never substitute a screenshot or history read for a signed event. |
 | `check_subscriptions` | Check the dedicated account for a stale listener after a crash. Investigate unfamiliar subscriptions before restarting. Never remove an unknown subscription automatically. |
 | `auth` or `keychain_unavailable` | Check the login Keychain and dedicated Linq account. Preserve credentials. Never rerun signup as a repair step. |
 | `unknown`, `unsafe` or `downgrade` | Inspect the phone thread, provider status and any actual action destination. The provider may already have processed the request. Do not resend blindly. |
 | New phone or lost device | Pause locally immediately. Review the provider contact and credentials before choosing to pair again. |
 
-**Data and recovery.** The runtime lives under `~/.local/share/icarus/linq/`. Keep this directory private and outside Git, sync folders and support bundles. The queue and phone records use a Keychain-backed encryption key. The Mac, phone and provider have separate storage. This cannot protect a compromised Mac user account or provider. Up to six recent turns and twelve reports are retained for up to a day. Explicit phone preferences and project grants last until removed or the pairing is cleared. Staged project copies, local profile source, AWS credentials and macOS permissions are separate. Review those independently.
+**Data and recovery.** The runtime lives under `~/.local/share/icarus/linq/`. Keep this directory private and outside Git, sync folders and support bundles. The queue and phone records use a Keychain-backed encryption key. The Mac, phone and provider have separate storage. This cannot protect a compromised Mac user account or provider. Up to 24 dialogue turns and 12 reports are retained for up to a day. See [context and retention](CONVERSATION.md#what-the-bridge-retains). Explicit phone preferences and project grants last until removed or the pairing is cleared. Staged project copies, local profile source, AWS credentials and macOS permissions are separate. Review those independently.
 
 - `icarus-text stop` unloads the listener for this login and preserves the pairing. Use `icarus-text start` to resume. Check that no work is pending before planned stops.
 - `icarus-text pause` or a verified `STOP` text **clears the pairing and its phone records**, including saved phone preferences and project grants. It cancels pending work but cannot retract an action already sent. Use the local command if the listener is unreachable. Re-pairing and optional grants must be repeated.
@@ -207,6 +214,66 @@ The Mac must be awake, online and logged into the enrolled macOS account. The sc
 
 ## 8. Upgrade and hand back
 
-The phone adapter has its own installed copy. A base model or launcher update alone does not update it. Record the working revision and review the proposed changes, especially enrollment, permissions, helper identity, the CLI digest and lockfile. Preserve the known-good checkout and local state. Confirm zero pending jobs and no outstanding approvals, then run `icarus-text stop`. From the reviewed checkout, verify compatible dependencies with the bootstrap instructions and rerun the tests. Do not run enrollment again. Run `install.py` as in step 4, start the service and check pairing, subscription count and a real harmless question. If a helper or client pin conflicts, stop and resolve the version mismatch using the release instructions. Never discard a Keychain item, override a signature check or delete a private directory to force an upgrade.
+The base launcher and the staged phone adapter update separately. The signed updater covers a limited set of compatible changes. It cannot deploy this adapter. **Do not repeat enrollment or pairing during a routine upgrade.** A fresh pairing clears existing phone records.
+
+### Check the active installation
+
+From the permanent checkout, record the current commit, original branch or detached state, last known-good adapter revision and any installer options. Inspect the paths locally.
+
+```sh
+cd "$HOME/Developer/icarus-local"
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+PY="$HOME/.local/share/icarus/venv/bin/python"
+git status --short --branch
+previous="$(git rev-parse HEAD)"
+printf '%s\n' "$previous"
+readlink "$HOME/.local/bin/icarus"
+test "$HOME/.local/bin/icarus" -ef "$PWD/icarus/icarus"
+icarus-text check
+icarus-text inbox
+```
+
+If the launcher points to a staged release, follow [signed updates and recovery](../../SETUP_FOR_AGENTS.md#updates-and-recovery) first. Do not run the checkout installer over a release or replace links by force. Use the procedure below only for a clean, directly linked source checkout. Preserve modified files, local state, Keychain access and the prior reviewed revision. If this Mac has only the base CLI, omit the existing-listener checks and resume at step 1 after updating the checkout.
+
+### Upgrade a directly linked checkout
+
+Confirm that the trusted origin is the intended public repository. Inspect the candidate from its default branch and verify its provenance. Fetching a branch alone does not verify a signed release.
+
+```sh
+git fetch origin
+candidate="$(git rev-parse --verify 'origin/HEAD^{commit}')"
+git log -1 --oneline "$candidate"
+git diff --stat "$previous" "$candidate"
+git diff "$previous" "$candidate" -- icarus
+```
+
+Proceed only after review. Inspect the launcher, CLI, model runtime, permissions, helper identities, dependency locks and adapter. If dependencies or installation layout changed, follow the compatible release's separate installation guidance. Finish active sessions, close `icarus thread` and confirm there are no pending jobs or approvals. For this code-only upgrade, switch the checked-out files in place so the existing launcher uses the reviewed CLI. This leaves the original branch intact and the checkout detached at the recorded commit.
+
+```sh
+icarus-text stop
+git checkout --detach --no-overwrite-ignore "$candidate"
+"$PY" -IB icarus/linq/install.py --check-cli
+icarus doctor --verify
+"$PY" -IB icarus/linq/bootstrap.py
+"$PY" -IB -m unittest discover -s icarus -p 'test_phone_*.py' -v
+"$PY" -IB -m unittest discover -s icarus/linq -v
+```
+
+Stop on a failed probe, lockfile mismatch or failing test. Investigate skipped coverage. After checks pass, reuse the reviewed installer options from the working installation, if any.
+
+```sh
+"$PY" -IB icarus/linq/install.py
+icarus-text start
+icarus-text status
+icarus-text check
+```
+
+Wait for the listener to be ready. Check active pairing, exactly one subscription, a fresh answer on the phone and [continuity in Terminal](CONVERSATION.md#verify-continuity-with-harmless-text). An old receipt cannot verify the upgraded path.
+
+### Roll back a source upgrade
+
+If the new service is running, finish pending work and run `icarus-text stop`. With the checkout still clean, use `git checkout --detach --no-overwrite-ignore "$previous"` from the same Terminal, or substitute the recorded known-good commit. Verify the launcher and run `icarus doctor --verify`. If the adapter was replaced, reinstall the matching prior adapter using its own reviewed instructions and compatible dependencies. Then run `icarus-text start`, `icarus-text check` and a harmless phone question. Older adapters may lack shared chat. Never use the original `v2.1.0` tag as a phone adapter backup.
+
+If the prior code, state format, helper identity or lockfile cannot be verified, leave the listener stopped while resolving the mismatch. Do not replay a queue backup, discard a Keychain item, bypass signature checks or delete private storage. `icarus rollback` applies only to a recorded signed CLI update. It cannot restore the separately staged adapter or undo sent messages.
 
 Report the exact steps exercised on **this** Mac. Separate dependency installation, synthetic tests, a real model answer, a provider receipt, observation on the phone and each optional permission. A restart test requires logging back in and proving a new reply. A service restart alone is not a reboot test. If the owner has not done a step, mark it unverified and give the next local command. Report no phone numbers, email addresses, tokens, code phrases, approval IDs, message bodies or screenshots.

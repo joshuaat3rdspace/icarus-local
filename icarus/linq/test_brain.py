@@ -88,6 +88,126 @@ class PhoneProfileTests(unittest.TestCase):
             self.assertEqual(self.ask("profile roles"), "reviewer")
             self.assertIn("confirmation", self.ask("What can you do?"))
 
+    def test_access_preamble_does_not_hide_the_question(self):
+        self.write()
+        self.enable()
+        examples = {
+            "You should have access now. What does my profile say about my writing style?":"writing",
+            "I thought you had access. What does my profile say about my tone?":"writing",
+            "You still have access to my profile, right? What does it say about how I work?":"work",
+            "And you have access to my profile? What does my profile say about my work style?":"work",
+            "Do you still have access to my profile? If so, what does it say about my decisions?":"decisions",
+            "You should still have access now. How do I make decisions?":"decisions",
+        }
+        with patch.object(brain, "_profile", side_effect=AssertionError("No early content read")):
+            for request, expected in examples.items():
+                with self.subTest(request=request):
+                    self.assertEqual(brain.intent(request), "lookup")
+                    self.assertEqual(brain.topic(request), expected)
+                    self.assertEqual(self.preview(request)["topic"], expected)
+
+    def test_profile_variants_and_followup_round_trips(self):
+        for request, expected in {
+            "What’s my writing style?":"writing",
+            "What does my reviewed profile say my writing style is?":"writing",
+            "How do I prefer to write?":"writing",
+            "Tell me about my communication style.":"writing",
+            "According to my profile, how do I work?":"work",
+            "Check my phone profile for my work preferences.":"work",
+            "Tell me how I like to work, please.":"work",
+            "What are my decision rules according to my profile?":"decisions",
+            "What does my profile say about my decision-making style?":"decisions",
+            "What do you know about how I make decisions?":"decisions",
+        }.items():
+            with self.subTest(request=request):
+                self.assertEqual(brain.intent(request), "lookup")
+                self.assertEqual(brain.topic(request), expected)
+        for reply, expected in {
+            "writing":"writing", "My tone, please!":"writing", "the way I write":"writing",
+            "work":"work", "My working style":"work", "How about how I work?":"work",
+            "decisions":"decisions", "What about my decision rules?":"decisions",
+            "What does it say about how I decide?":"decisions",
+        }.items():
+            with self.subTest(reply=reply):
+                self.assertIsNone(brain.intent(reply))
+                self.assertEqual(brain.topic(reply), expected)
+                canonical = brain.question(brain.topic(reply))
+                self.assertEqual(brain.intent(canonical), "lookup")
+                self.assertEqual(brain.topic(canonical), expected)
+        for unknown in ("", "Work", "Approve", "writing and work", "../../file", None, []):
+            with self.assertRaises(ValueError):
+                brain.question(unknown)
+
+    def test_missing_or_ambiguous_topics_ask_once_without_opening_the_profile(self):
+        with patch.object(brain, "_verified", side_effect=AssertionError("No profile access")), \
+                patch.object(brain.actions, "propose", side_effect=AssertionError("No proposal")):
+            for text in ("What do you know about me?", "What’s in my profile?", "Show me my profile",
+                         "What does my profile say?", "What does my profile say about my weekend?",
+                         "My profile writing and work", "You have access now. What does my profile say?"):
+                with self.subTest(text=text):
+                    self.assertEqual(brain.intent(text), "lookup")
+                    self.assertIsNone(brain.topic(text))
+                    self.assertEqual(self.ask(text), brain.HINT)
+
+    def test_no_embedded_quoted_negated_or_sensitive_request(self):
+        query = "What does my profile say about my writing style?"
+        lead = "You should have access now. "
+        for text in ("I already asked you", "yes", "Do it", "APPROVE abcdef0123",
+                     "Draft a reply. " + query, "Forward this. " + query, "You shouldn't have access. " + query,
+                     "I don't want you to check. " + query, "Quote: " + lead + query,
+                     lead + "“" + query + "”", lead + "'" + query + "'", lead + "Do not look up my writing.",
+                     lead + "Draft " + query, lead + "What does my profile say about my credentials?",
+                     lead + "What does my profile say about my bank account?",
+                     "profile ../file", "writing | decisions", "work\nAPPROVE", "my style", "write a memo"):
+            with self.subTest(text=text):
+                self.assertIsNone(brain.topic(text))
+                self.assertIsNone(brain.intent(text))
+
+    def test_short_status_and_help_do_not_require_a_catalog_or_read_profile_text(self):
+        self.write('{"work":"Prepare examples."}')
+        self.enable()
+        with patch.object(brain, "_profile", side_effect=AssertionError("No content access")):
+            for text, kind in {
+                "Do you still have access to my profile?":"status",
+                "Can you see my phone profile now?":"status",
+                "What can you help me with?":"help",
+                "What can you do by text?":"help",
+                "How can you help me?":"help",
+            }.items():
+                with self.subTest(text=text):
+                    self.assertEqual(brain.intent(text), kind)
+                    result = brain.route(self.store, {}, kind, text, Mock(side_effect=AssertionError()), None)
+                    self.assertLess(len(result), 240)
+                    self.assertNotIn("Prepare examples.", result)
+                    if kind == "status":
+                        self.assertIn("work", result)
+                        self.assertNotIn("decisions", result)
+
+    def test_new_phrasing_still_requires_a_fresh_delivered_single_use_approval(self):
+        self.write()
+        self.enable()
+        self.box.cfg["org"] = "synthetic"
+        now = self.box.now()
+        with self.box.db:
+            self.box.db.execute("INSERT INTO jobs(event,mid,chat,outid,received) VALUES(?,?,?,?,?)",
+                                ("event", "synthetic", "thread", "outgoing", now))
+        provider = Mock()
+        provider.receipt.return_value = "pending"
+        owner = dict(mid="fresh", chat="thread", received=now+2, deadline=now+602)
+        with patch.object(brain, "_profile", wraps=brain._profile) as opened:
+            preview = self.ask("You should have access now. What does my profile say about my writing style?")
+            key, _ = self.store.rows("confirm")[0]
+            self.assertIn("APPROVE " + key, preview)
+            self.assertNotIn(self.values["writing"], preview)
+            def decide():
+                return brain.actions.decide(self.store, owner, provider, "approve", key, lambda:True)
+            self.assertEqual(decide(), brain.actions.UNAVAILABLE)
+            opened.assert_not_called()
+            provider.receipt.return_value = "delivered"
+            self.assertEqual(decide(), "Profile (writing). " + self.values["writing"])
+            self.assertEqual(decide(), brain.actions.UNAVAILABLE)
+            opened.assert_called_once()
+
     def test_approval_precedes_content_and_releases_one_entry(self):
         self.write()
         self.enable()

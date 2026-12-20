@@ -90,6 +90,7 @@ def _perform(locker,key,item,cancelled):
         return brain.execute(spec,cancelled)
     if kind=="diagnostics":
         import diagnostics
+        worker.release_model()
         return diagnostics.execute(spec,cancelled)
     if kind=="media":
         import media_jobs

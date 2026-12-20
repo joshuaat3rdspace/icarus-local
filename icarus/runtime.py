@@ -7,9 +7,12 @@ import http.client
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import socket
+import stat
 import subprocess
+import sys
 import time
 
 ROOT = Path(__file__).resolve().parent
@@ -132,17 +135,85 @@ def terminate_group(proc):
     proc.wait()
 
 
+_PHONE_IDLE = 90
+_YIELD_WAIT = 12
+
+
+def _lease_file(name):
+    """Advisory locks carry no addresses or commands and survive a stale file."""
+    fd = os.open(BASE / ("phone-" + name + ".lock"),
+                 os.O_RDWR | os.O_CREAT | os.O_NONBLOCK | os.O_NOFOLLOW, 0o600)
+    try:
+        st = os.fstat(fd)
+        if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid()
+                or st.st_nlink != 1 or st.st_mode & 0o077):
+            raise RuntimeError("Unsafe runtime lease file.")
+        return os.fdopen(fd, "r+b")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _acquire(file, mode=fcntl.LOCK_EX):
+    try:
+        fcntl.flock(file, mode | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def _foreground(lock):
+    """Ask only an actual phone owner to yield. Never signal a recorded PID."""
+    with _lease_file("owner") as owner:
+        if _acquire(owner, fcntl.LOCK_SH):
+            return _acquire(lock)  # Normal session. Preserve fail-fast behavior.
+        with _lease_file("demand") as demand:
+            if not _acquire(demand, fcntl.LOCK_SH):
+                # The owner probes this lock very briefly between heartbeats.
+                time.sleep(.01)
+                if not _acquire(demand, fcntl.LOCK_SH):
+                    return False
+            deadline = time.monotonic() + _YIELD_WAIT
+            while time.monotonic() < deadline:
+                if _acquire(lock):
+                    return True
+                if _acquire(owner, fcntl.LOCK_SH):
+                    # The marker is released immediately before inference.lock.
+                    time.sleep(.02)
+                    return _acquire(lock)
+                time.sleep(.05)
+    return False
+
+
 @contextlib.contextmanager
 def running(reuse=False):
+    with _session(reuse) as port:
+        yield port
+
+
+@contextlib.contextmanager
+def _session(reuse, standby=None):
     validate_weights()
-    with (BASE / "inference.lock").open("a+") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+    with (BASE / "inference.lock").open("a+") as lock, contextlib.ExitStack() as guards:
+        if not _acquire(lock):
+            if standby is not None:
+                raise RuntimeError("Another session owns the model.")
             if reuse:
-                yield active_port(lock)
-                return
-            raise RuntimeError("Icarus is in use. Finish that session before loading another copy.") from None
+                # Protect the entire borrower lifetime. Check lock ownership
+                # again after joining so retirement cannot race active_port().
+                users = guards.enter_context(_lease_file("borrowers"))
+                if not _acquire(users, fcntl.LOCK_SH):
+                    raise RuntimeError("Local model is stopping. Retry shortly.")
+                if not _acquire(lock):
+                    yield active_port(lock)
+                    return
+                fcntl.flock(users, fcntl.LOCK_UN)
+            elif not _foreground(lock):
+                raise RuntimeError("Icarus is in use. Finish that session before loading another copy.")
+        if standby is not None:
+            owner = guards.enter_context(_lease_file("owner"))
+            if not _acquire(owner) or standby.stop():
+                raise RuntimeError("Standby unavailable.")
         lock.truncate(0)
         # Use the pinned runtime's agent launcher. Standalone serve keeps old
         # session slots forever, causing HTTP 429 on the next conversation.
@@ -161,6 +232,8 @@ def running(reuse=False):
         try:
             deadline = time.monotonic() + 300
             while time.monotonic() < deadline:
+                if standby is not None and standby.stop():
+                    raise RuntimeError("Standby no longer needed.")
                 if proc.poll() is not None:
                     raise RuntimeError(f"Muse Inference exited during startup ({proc.returncode}). "
                                        "Run icarus doctor --verify and check free memory.")
@@ -173,12 +246,72 @@ def running(reuse=False):
                     raise RuntimeError("Unexpected model or listener. No prompt sent.")
                 lock.write(f"{proc.pid} {port}\n")
                 lock.flush()
+                if standby is not None:
+                    standby.proc = proc
                 yield VerifiedPort(port, proc.pid)
                 return
             raise RuntimeError("Muse Inference startup timed out.")
         finally:
+            if standby is not None:
+                # Retire only after the last borrower leaves and prevent new
+                # borrowers until the verified child group has fully exited.
+                fcntl.flock(standby.users, fcntl.LOCK_EX)
             lock.truncate(0)
             terminate_group(proc)
+
+
+class _PhoneLease:
+    def __init__(self, users, demand):
+        self.users, self.demand = users, demand
+        self.deadline = self.proc = None
+        self.closing = False
+
+    def close(self, *_):
+        # Never interrupt Popen or a lock transition with an async exception.
+        self.closing = True
+
+    def stop(self, wait=0):
+        if self.closing or (self.proc is not None and self.proc.poll() is not None):
+            return True
+        if not _acquire(self.demand):
+            return True
+        fcntl.flock(self.demand, fcntl.LOCK_UN)
+        if select.select([0], [], [], wait)[0]:
+            if os.read(0, 1) != b".":
+                return True
+            if self.deadline is not None:
+                self.deadline = time.monotonic() + _PHONE_IDLE
+        return (self.deadline is not None and time.monotonic() >= self.deadline
+                and _acquire(self.users))
+
+
+def phone_standby():
+    """Private child. Pipe-only heartbeat, no messages, URLs or model arguments."""
+    os.umask(0o077)
+    try:
+        if not stat.S_ISFIFO(os.fstat(0).st_mode):
+            return
+        with (_lease_file("borrowers") as users, _lease_file("demand") as demand,
+              os.fdopen(os.dup(1), "wb", buffering=0) as ready):
+            # This dedicated child has one response. Do not let import-time
+            # diagnostics from native dependencies corrupt the readiness pipe.
+            with open(os.devnull, "wb") as quiet:
+                os.dup2(quiet.fileno(), 1)
+                os.dup2(quiet.fileno(), 2)
+            lease = _PhoneLease(users, demand)
+            for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+                signal.signal(sig, lease.close)
+            with _session(False, standby=lease):
+                if lease.stop():
+                    return
+                lease.deadline = time.monotonic() + _PHONE_IDLE
+                ready.write(b"READY\n")
+                while not lease.stop(.15):
+                    pass
+    except Exception:
+        # The bridge falls back to the ordinary on-demand CLI. No diagnostics
+        # or runtime configuration may cross this narrow readiness pipe.
+        return
 
 
 def output_limit(effort):
@@ -232,3 +365,7 @@ def stream_answer(port, messages, effort):
         raise RuntimeError("Incomplete response from local Muse.")
     finally:
         conn.close()
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--phone-standby"]:
+    phone_standby()

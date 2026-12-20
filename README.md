@@ -2,7 +2,9 @@
 
 **Setting up a new Mac?** Follow the [complete setup and LLM handoff guide](SETUP_FOR_AGENTS.md). It includes a copyable agent brief, first-run checks, a disposable coding task and troubleshooting.
 
-**Text Icarus from your iPhone.** The [iMessage setup walkthrough](icarus/linq/SETUP.md) connects one paired device through Linq. Ask in plain language to check a calendar, use a skill, review project files, analyze local media or run a health check. Enable an optional [reviewed phone profile](icarus/linq/PROFILE.md) on the Mac. See [examples, approvals and Terminal-only operations](icarus/linq/README.md). The Mac must be awake, online and logged in for messaging. Linq processes the texts. No personal profile, account or pairing is included.
+**Continue a conversation between iPhone and Mac.** Follow the [iMessage setup walkthrough](icarus/linq/SETUP.md) to pair one phone through Linq. Ask about your calendar, use a skill or review a project. Run [`icarus thread`](icarus/linq/CONVERSATION.md) in a private Terminal to continue the same conversation locally. Its replies stay in Terminal, but later phone replies can use that context. Texting requires an awake, online Mac with the owner logged in. Linq handles the messages. See [phone examples and approvals](icarus/linq/README.md) and the optional [reviewed profile](icarus/linq/PROFILE.md).
+
+**Already paired?** [Upgrade the CLI and phone adapter together](icarus/linq/SETUP.md#8-upgrade-and-hand-back). The original `v2.1.0` tag lacks the conversation features. Check the installed commands even if the version label looks familiar.
 
 Icarus runs [Meta Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) on an Apple silicon Mac. Start a conversation, ask a question about a local file, compare papers with page citations, review video and audio, or work on a project in the terminal. After setup, local inference works offline without a model API key.
 
@@ -26,13 +28,14 @@ icarus handoff 'Return the word READY in uppercase.'
 
 Add the PATH line to your shell startup file if needed. The installer prepares isolated Python environments for the model and speech and npm packages in `~/.local/share/icarus`, downloads the pinned Metal INT4 text and vision export into `~/.cache/huggingface/hub`, and checks both model files and the Whisper checkpoint against their SHA-256 hashes. It creates links to the launcher and handoff skill. Existing conflicting paths are preserved.
 
-`doctor --verify` checks the installation and hashes. The final command exercises inference. First startup can take several minutes. Icarus starts a local server on demand and stops it when the owning session exits. Leave the owner open while a second command reuses it.
+`doctor --verify` checks the installation and hashes. The final command exercises inference. First startup can take several minutes. Icarus starts a local server on demand. Leave the owning session open while another command reuses it. The optional phone adapter can keep Muse ready for about 90 seconds of inactivity to speed up follow-ups.
 
 ## Choose a command
 
 | Command | What it does |
 | --- | --- |
 | `icarus quick` | Stream a conversation with no tools or saved Icarus transcript. Use `/clear` to reset and `/exit` to quit. |
+| `icarus thread` | Authenticate to continue the paired phone conversation locally. Use `/last`, `/more` or `/exit`. A local profile read requires separate confirmation. No messages or phone approvals are sent. |
 | `icarus learn` | Quick chat with the same optional preference prompts. See [local preferences](MEMORY.md). |
 | `icarus memory list` | Review preferences for this folder. Add `--global` for shared notes. |
 | `icarus --web` | Browse public HTTPS pages in a disposable Chrome profile. |

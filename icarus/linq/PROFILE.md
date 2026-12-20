@@ -35,12 +35,18 @@ Edit this example locally before enabling it. You may omit any of the three fiel
 ## Enable and test
 
 1. Run `icarus-text profile-enable` in an interactive Terminal with the pairing active. Read every displayed entry in private. Press Return to cancel, or type `ENABLE` and complete Mac authentication. No entry is sent at this step.
-2. Text `Do you have access to my profile?` in the paired thread. A status reply checks enrollment and file metadata without reading the profile text. It can list the existing workflow counts even when the profile is off.
-3. Text `What does my profile say about my writing style?`, `profile work` or `profile decisions`. The preview names one topic. It contains no profile text.
+2. Text `Do you have access to my profile?` in the paired thread. This checks the pairing, enrollment and file metadata without reading the entries. Check that the answer lists only the topics you enabled.
+3. Follow up with `My writing style`, or ask a complete question such as `What does my profile say about how I work?`. You can also send `profile decisions`. Choose one enabled topic. The preview names it without exposing the entry.
 4. Verify the topic, destination and disclosure. Send the exact `DENY` phrase shown to cancel or the exact `APPROVE` phrase to release it. A new request needs a new approval. An expired, repeated or unrelated confirmation cannot grant access.
 5. Verify that only the selected entry arrived. Try denying another request and check that no entry follows.
 
+If you ask about access and a specific topic together, try `You should have access now. What does my profile say about my writing style?`. Expect the writing preview. An unclear request such as `What's in my profile?` should prompt for a topic. A reminder like `I already asked you` cannot approve disclosure. After changing topics, use a complete question. Profile contents stay out of [shared conversation history](CONVERSATION.md) unless you type them back into ordinary chat yourself.
+
 The public commands use “profile” and “my profile.” A custom workspace name does not grant access. To bring over a private workflow, manually rewrite a few non-sensitive preferences into the three supported entries. A message cannot choose a file, point to a folder or add a field.
+
+## Read an entry only on the Mac
+
+In a private Terminal, run `icarus thread` and authenticate. Ask `Do you have access to my profile?`, then `What does my profile say about my writing style?` if writing is enabled. Check the requested topic. Press Return to decline, or type `READ` and complete the separate Mac authentication for this one lookup. The entry appears in Terminal. It is excluded from shared dialogue and is not messaged to the phone. Terminal scrollback may still show it. Closing a window does not erase recordings or screenshots.
 
 ## Update, disable or move to a new Mac
 

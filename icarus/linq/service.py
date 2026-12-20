@@ -87,10 +87,15 @@ def run_jobs(box,p,stop,online):
         def is_set(self):
             return stop.is_set() or not online.is_set()
     gate=Gate()
-    while not stop.is_set():
-        if online.is_set() and box.process(p,gate):
-            continue
-        stop.wait(.35)
+    with assistant.worker.conversation_session():
+        while not stop.is_set():
+            if online.is_set() and box.process(p,gate):
+                continue
+            with box.lock:
+                active=box.get("mode")=="active"
+            if not online.is_set() or not active:
+                assistant.worker.release_model()
+            stop.wait(.35)
 
 
 def session(box,p,cfg,stop,online):

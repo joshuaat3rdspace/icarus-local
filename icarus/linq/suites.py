@@ -14,13 +14,13 @@ import tempfile
 import time
 
 
-# Icarus 2.1.0, commit 9b36d963578711d04e07a53d702ab2986345516f.
+# Ultra 2.1.0 suite with reviewed local conversation runtime.
 # Review and repin the complete dependency set locally for a different release.
 _PINS = {
     "test_ultra.py": "248b2ab9c3f426dbdb0397d749c53b795c8890f98d1bddf6c23f797f635ec905",
     "ultra.py": "30acb20283d8c3edec54b50cf6bff10f551f99de83b5eeb188b60bbe2f2f5069",
     "checks.py": "a9f74c79cf6b502517cb710aefbbaf7fd6cf67df0ba1398b10c64916669c1ac1",
-    "runtime.py": "96c479c4fc7f03e0a6a42a4f33caac2f6d8b3e63758c71838a997b6f1ca6124a",
+    "runtime.py": "b018b5d3566f643df00440eba348c245b7c9bab69497b74b6d50e65cf03a3fca",
 }
 _SANDBOX = """
 (version 1)

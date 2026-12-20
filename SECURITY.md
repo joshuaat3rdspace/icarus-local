@@ -6,6 +6,10 @@ Read the [enrollment and recovery guide](icarus/linq/SETUP.md) before connecting
 
 Only the paired owner should be able to use the Mac account. Software running under that account could access the Keychain through the same interpreter. Review local tools and protect account access. For a lost phone, run `icarus-text pause` on the Mac immediately, revoke the dedicated Linq credential and check other active sessions. Redact all request IDs, message bodies, pairing details, relay URLs, addresses and tokens from reports.
 
+Treat [shared conversation](icarus/linq/CONVERSATION.md) as information that can reach the phone. An ordinary question or answer in `icarus thread` can influence future iMessages. Use `icarus quick` for a separate conversation. Keep sensitive data out of scrollback. A local profile read needs a separate confirmation and local authentication. Its answer is excluded from shared history.
+
+The listener checks [Linq sender-device metadata](https://docs.linqapp.com/channel/imessage/guides/messaging/sender-devices/) against the paired device. History, model answers, pasted paragraphs and short conversational replies cannot authorize an action. The bridge verifies the original preview delivery and consumes a matching one-time decision separately. See [OWASP guidance on agent memory and authorization](https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html). A compromised device can still make requests or confirm previews.
+
 ## Report privately
 
 Use **Security → Report a vulnerability** on this repository. Include the affected revision, macOS version, observed behavior and a minimal reproduction using invented data. Keep access tokens, transcripts, private documents, account screenshots and configuration dumps out of issues. The current main branch is the supported development version.
