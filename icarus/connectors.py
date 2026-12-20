@@ -89,8 +89,14 @@ def _definitions(home):
     settings = read("Claude preferences", ".claude/settings.json")
     project = {}
     if isinstance(claude.get("projects"), dict):
-        import runtime
-        selected = claude["projects"].get(str(runtime.SOURCE_ROOT.parent))
+        # The phone service has an isolated copy of this module, without the
+        # model runtime. Resolve its checkout without importing project code.
+        source = Path(__file__).resolve().parent
+        if source == Path.home() / ".local/share/icarus/linq/app":
+            source = (Path.home() / ".local/bin/icarus").resolve(strict=True).parent
+        if (source / ".source").is_symlink():
+            source = (source / ".source").resolve(strict=True)
+        selected = claude["projects"].get(str(source.parent))
         if isinstance(selected, dict):
             project = selected
     disabled = {name for scope in (claude, settings, project)

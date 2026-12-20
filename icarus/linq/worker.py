@@ -8,6 +8,7 @@ import stat
 import subprocess
 import tempfile
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor, wait
 
 
 _HOME = Path.home()
@@ -113,18 +114,22 @@ def _invoke(payload,args,limit,cancelled=None):
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             shell=False, close_fds=True, umask=0o077,
         ) as proc:
+            pool=None
             try:
                 if cancelled is None:
                     data, _ = proc.communicate(payload, timeout=_TIMEOUT)
                 else:
                     import time
                     deadline=time.monotonic()+_TIMEOUT
+                    # Retrying communicate(None) after a timed-out first write
+                    # can strand a long question in a partially filled pipe.
+                    if cancelled(): return None
+                    pool=ThreadPoolExecutor(max_workers=1)
+                    pending=pool.submit(proc.communicate,payload,timeout=_TIMEOUT)
                     while time.monotonic()<deadline and not cancelled():
-                        try:
-                            data, _=proc.communicate(payload,timeout=1)
+                        if wait([pending],timeout=.25).done:
+                            data,_=pending.result()
                             break
-                        except subprocess.TimeoutExpired:
-                            payload=None
                     else:
                         return None
             finally:
@@ -136,6 +141,7 @@ def _invoke(payload,args,limit,cancelled=None):
                         proc.wait(timeout=_GRACE)
                     except subprocess.TimeoutExpired:
                         proc.kill()
+                if pool: pool.shutdown(wait=True)
             if proc.returncode != 0 or len(data) > 4 * limit + 1:
                 return None
             return data.decode("utf-8").removesuffix("\n")

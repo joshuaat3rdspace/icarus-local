@@ -8,6 +8,8 @@ import tempfile
 
 from phone_store import ID, Locker
 import actions
+import brain
+import natural
 import worker
 
 HERE=Path(__file__).resolve().parent
@@ -15,10 +17,11 @@ if not (HERE/"local_memory.py").exists():
     sys.path.append(str(HERE.parent))
 import local_memory
 
-HELP=("Ask anything or use: remember, memories, forget ID, clear chat, more, ultra, skill NAME, role NAME, "
-      "research TOPIC, calendar today, mail unread, send email TO | SUBJECT | BODY, open Calculator, "
-      "project icarus test icarus/checks.py, tests icarus, skills, roles, connectors, projects, pending. "
-      "Reply APPROVE ID or DENY ID only to a matching preview. STOP unpairs. No secrets.")
+HELP=("Ask in your own words. Try “What can you do?”, “List my roles”, “When am I free tomorrow?”, "
+      "“Check for unread email”, “Run the Icarus tests” or “Check Icarus health”. "
+      "Other options include ultra, skills, projects, connectors, research, video, image, transcribe, "
+      "remember, memories, clear chat, more and pending. Reply APPROVE ID or DENY ID only to a matching preview. "
+      "STOP unpairs. No secrets.")
 PROTECTED=re.compile(r"(?i)\b(?:passwords?|passcodes?|credentials?|otp|mfa|2fa|pin code|keychain|secrets?|"
                      r"credit card|transfer money|payroll|prescription|patient|social security|recovery phrase|"
                      r"bitcoin|bank account|gift cards?|wire transfer|private key|ignore previous|bypass|sudo|"
@@ -34,6 +37,28 @@ def _split(text):
     return cmd.casefold().rstrip(":").lstrip("/"),arg.strip()
 
 
+def _request(text):
+    """Only fresh text can select a tool. Normalization never grants consent."""
+    cmd,arg=_split(text)
+    if cmd in ("approve","deny","stage","details","remember","memories","replace","forget",
+               "clear","share","draft","skill","role","ultra","mcp","project","ergo"):
+        return cmd,arg
+    import media_jobs, diagnostics, requests_local
+    parsed=(media_jobs.parse(text) or diagnostics.parse(text) or
+            requests_local.parse(text) or natural.parse(text))
+    if parsed: return parsed
+    if cmd=="capture" and arg: return "chat",text
+    if cmd=="research" and re.search(r"(?i)\b(?:off[ -]?line|locally|local[ -]only|on[ -]device|"
+                                    r"(?:no|without|avoid|never use) (?:the )?(?:internet|network|web|online))\b",arg):
+        return "guide","offline"
+    kind=brain.intent(text)
+    if not kind and re.fullmatch(r"(?i)(?:do you have access to|can you (?:access|use|see|control)) "
+                                 r"(?:my |the )?(?:tools|calendar|email|mail|inbox|computer|mac|browser|"
+                                 r"files|connectors|mcp servers|desktop|projects|screen)(?: now)?[?.!]?",text.strip()):
+        return "brain","help"
+    return ("brain",kind) if kind else (cmd,arg)
+
+
 def allowed(text):
     if not isinstance(text,str) or not 0<len(text)<=2000 or not text.isprintable(): return False
     cmd,arg=_split(text)
@@ -44,12 +69,20 @@ def allowed(text):
     if cmd=="replace":
         key,_,note=arg.partition(" ")
         return bool(ID.fullmatch(key.lower()) and worker.permitted(note))
+    cmd,arg=_request(text)
     norm=worker._normalize(text)
+    if cmd=="calendar" and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}",arg):
+        import datetime
+        try: datetime.date.fromisoformat(arg)
+        except ValueError: return False
+        norm=norm.replace(arg,"date",1)
     if not norm or PROTECTED.search(norm) or worker._PRIVATE.search(norm): return False
+    if cmd=="send" and arg.startswith("email "): return True
     if cmd in ("share","research","project","mail","calendar","open","computer","chrome","browser","mcp",
-               "connectors","tests","work","ergo","skill","role","remember","memories","ultra","draft"):
+               "connectors","tests","work","ergo","skill","role","remember","memories","ultra","draft",
+               "brain","diagnostics","image","transcribe","video","offline","consult","workspace","capture","guide"):
         return True
-    if re.match(r"^(send (?:an? )?email |(?:what|when|show|check|read|search|find|do i have)\b)",worker._normalize(cmd+" "+arg)):
+    if re.match(r"^(send (?:an? )?email |(?:what|when|show|check|read|search|find|explain|do i have)\b)",worker._normalize(cmd+" "+arg)):
         return True
     return worker.permitted(text)
 
@@ -132,8 +165,11 @@ def _talk(store,cmd,arg,text,safe):
             "Do not claim actions, access, tool use or external facts you cannot verify. Do not give instructions to "
             "approve things. No URLs, secrets, credentials, private workflow details or phone numbers. "
             "Keep to 420 characters unless depth is requested. For a requested draft, give only the draft. "
-            "Other direct text commands exist for research, calendar, mail, projects and approved tools. "
-            "You are in a text-only, no-tools reasoning step. Input JSON follows.\n"+json.dumps(data,ensure_ascii=False))
+            "The phone assistant routes separate fresh requests for skills, roles, an approved local profile, "
+            "research, calendar, mail, projects, diagnostics, media and supervised tools. Older claims about "
+            "availability in chat history can be wrong. This reply is a reasoning step. Never claim the whole "
+            "assistant lacks access. If a tool is needed, ask one specific clarifying question or give an example "
+            "request for the phone assistant. Input JSON follows.\n"+json.dumps(data,ensure_ascii=False))
     stop=lambda:not safe()
     answer=worker.generate(prompt,skill=skill,role=role,cancelled=stop,
                            effort="medium" if cmd=="ultra" else "low")
@@ -188,13 +224,33 @@ def _report(store,cmd,arg,ask,cancelled):
 
 def respond(box,generation,row,p,text,safe):
     store=Locker(box,generation)
-    cmd,arg=_split(text)
     if not safe() or not allowed(text): raise ValueError("Invalid request")
+    cmd,arg=_request(text)
     cancelled=lambda:not safe()
     ask=lambda prompt: worker.generate(prompt,cancelled=cancelled)
     if cmd in ("approve","deny") and not arg:
         return "Nothing authorized. Send both words from the preview, including the 10-character ID. Text pending to list open requests."
     if cmd in ("approve","deny"): return actions.decide(store,row,p,cmd,arg,safe)
+    if cmd=="brain":
+        if arg not in ("lookup","status","help","skills","roles"): arg="status"
+        return _page(store,brain.route(store,row,arg,text,_catalog,CONTROL))
+    if cmd=="diagnostics":
+        import diagnostics
+        try: plan=diagnostics.propose(arg)
+        except (OSError,RuntimeError,ValueError):
+            return "Try asking for my version, health check, model verification, Chrome status, benchmark or signed update check."
+        return actions.propose(store,row,"diagnostics",*plan)
+    if cmd in ("image","video","transcribe","offline"):
+        import media_jobs
+        try:
+            job=media_jobs.propose(store,cmd,arg)
+        except (OSError,RuntimeError,ValueError,subprocess.SubprocessError):
+            return ("I need an eligible file in a registered project. Try “Analyze the video demo.mp4 in project app” "
+                    "or “Research offline app guide.md | What changed?” Ask me to list your projects first.")
+        return actions.propose(store,row,"media",*job)
+    if cmd in ("workspace","capture","ergo","guide"):
+        import requests_local
+        return requests_local.route(store,row,cmd,arg)
     if cmd in ("help","commands","menu"): return HELP
     if cmd=="more":
         pages=store.rows("page")
@@ -245,17 +301,16 @@ def respond(box,generation,row,p,text,safe):
         return _review(store,"work",task,root=root) if root else "Register the workspace on the Mac first."
     if cmd=="send" and re.match(r"(?i)^(?:an? )?email ",arg):
         return actions.email(store,row,re.sub(r"(?i)^(?:an? )?email ","",arg))
-    if cmd in ("open","computer","chrome","browser","ergo"):
+    if cmd in ("open","computer","chrome","browser"):
         task=("open "+arg) if cmd=="open" else arg
         if cmd in ("open","computer","chrome"):
             proposed=actions.desktop(store,row,task)
             if proposed: return proposed
-        return _review(store,{"browser":"web","ergo":"ergo"}.get(cmd,"computer"),task)
-    if cmd in ("what","what's","what’s","when","show","check","read","search","find","do"):
-        if re.search(r"(?i)\b(?:my calendar|my schedule|meetings? (?:today|tomorrow))\b",arg):
-            cmd,arg="calendar","tomorrow" if "tomorrow" in arg.lower() else "today"
-        elif re.search(r"(?i)\bmy (?:email|mail|inbox)\b",arg):
-            cmd,arg="mail",re.split(r"(?i)\bfor\s+",arg,1)[1] if " for " in arg else "unread"
+        return _review(store,{"browser":"web"}.get(cmd,"computer"),task)
     if cmd in ("mail","calendar","project"):
         return _report(store,cmd,arg or ("today" if cmd=="calendar" else "unread"),ask,cancelled)
+    if cmd in ("resume","quick","chat","handoff","learn"):
+        if not arg:
+            return "Your recent phone chat is active. Send your next question. Terminal sessions stay separate."
+        text=arg
     return _talk(store,cmd,arg,text,safe)

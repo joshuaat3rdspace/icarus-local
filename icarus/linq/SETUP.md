@@ -4,7 +4,7 @@ This optional add-on connects one iPhone to one Icarus 2.1 installation. The Mac
 
 **Use this only for information you are comfortable sharing with a messaging provider.** Linq handles the messages. Its [delivery protocol](https://docs.linqapp.com/channel/imessage/guides/messaging/protocol-selection/) can change per message, including fallback to SMS. A blue bubble does not establish a private channel all the way to Muse. Never text passwords, authentication codes, regulated records, customer data or payment instructions. Consult the [provider's privacy policy](https://linqapp.com/policies/privacy-policy) and [plan limits](https://linqapp.com/pricing) before signup. A managed Mac may require organizational approval.
 
-For local use only, stop after the [base setup](../../SETUP_FOR_AGENTS.md). For the phone command reference, see [Icarus by text](README.md).
+For local use only, stop after the [base setup](../../SETUP_FOR_AGENTS.md). Terminal runs `icarus quick`, project sessions, file analysis and offline diagnostics directly. The optional bridge exposes a smaller set of [phone requests](README.md). Local authentication is required to grant new access. No phone command gives arbitrary shell access.
 
 ## Handoff for a setup assistant
 
@@ -69,7 +69,7 @@ ICARUS_LINQ_TEST_VAULT=1 ICARUS_ORGANIZER_TEST_NATIVE=1 \
   "$HOME/.local/share/icarus/venv/bin/python" -IB -m unittest discover -s icarus/linq -v
 ```
 
-These tests do not verify a real account, delivery to a phone, Mail submission, access to a calendar or approval by the owner.
+Review results for routing, approval boundaries, diagnostics, profile enrollment and media handling. These tests do not verify a real account, delivery to a phone, Mail submission, access to a calendar or approval by the owner.
 
 ## 3. Enroll privately
 
@@ -107,21 +107,28 @@ On the enrolled iPhone, start a direct blue iMessage to the displayed line. Send
 
 Text `What is 2 plus 3? Reply with one digit.` Wait for the real answer. Confirm `5` appears **on the phone in the same thread** and run `icarus-text check` on the Mac. Require active pairing, zero pending jobs and a delivered or read receipt. A receipt for the earlier pairing confirmation alone does not verify the question. Save the contact only after checking the thread.
 
-## 5. Verify permissions with a harmless action
+## 5. Verify routing, approvals and an offline test run
 
-The owner may opt in to the reviewed public checkout. This grants scoped project access, so inspect the checkout and its contents first. Use a regular owner-controlled Git clone with a real `.git` directory, no symlinked path and no group or world write permission. Verify the prompt on the Mac and authenticate locally.
+Allow each reply to finish before sending the next command. The listener admits at most six requests in a rolling minute and three outstanding jobs. Space the checks across multiple minutes. If status reports `busy`, wait for capacity and verify the original outcome before retrying.
+
+1. Text `What can you do?` and `Can you list my skills?`. Compare the workflow list with `icarus skills` in Terminal. Use `more` for the next page. Text `Use the deep-research skill to plan a study of urban shade.` and check that it returns a plan. A skill provides instructions. Public web research is a separate request.
+2. Text `What version are you running?`. Check the full preview, then reply with the exact `APPROVE ID` phrase it provides. Compare the response with `icarus --version`. Text `Check Icarus health` and compare its approved summary with `icarus doctor`. See the [diagnostic list](README.md#check-the-installation) for model verification, benchmarking, Chrome registration and signed release checks.
+3. Text `Do you have access to my profile?`. A new installation should report no verified profile. Enable it only if the owner wants the opt-in lookup in step 6.
+
+### Test a registered checkout
+
+The owner may opt in to the reviewed public checkout. Registration permits local reads of eligible tracked files, including single-file analysis without another approval. Inspect the checkout first. Use a regular owner-controlled Git clone with a real `.git` directory, no symlinked path and no group or world write permission. Verify the prompt on the Mac and authenticate locally.
 
 ```sh
 icarus-text allow-project icarus "$HOME/Developer/icarus-local"
 icarus-text inbox
 ```
 
-Allow each reply to finish before sending the next command. The listener admits at most six requests in a rolling minute and three outstanding jobs. Space the checks across multiple minutes. If status reports `busy`, wait for capacity and verify the original outcome before retrying.
-
-1. Text `projects` and check for the alias `icarus`. Text `tests icarus`. Read the entire preview. It must describe seven pinned Ultra supervisor tests, an offline sandbox, a temporary copy and a suite fingerprint.
+1. Text `projects` and check for the alias `icarus`. Text `Run the Icarus tests`. Read the entire preview. It must describe seven pinned Ultra supervisor tests, an offline sandbox, a temporary copy and a suite fingerprint.
 2. First try the cancellation path. Reply `DENY ID`, replacing `ID` with that preview's ten-character identifier. Confirm cancellation and check `pending`. The suite should not run.
 3. Text `tests icarus` again. Verify the new preview. If it matches, reply `APPROVE ID` with the **new** identifier in a fresh message from the same paired phone within five minutes. Do not quote or forward the original message. Verify the response reports all seven tests passed. Confirm the source checkout is unchanged with `git status --short`.
 4. For this harmless suite only, retry the consumed approval once. It should be rejected. Never retry uncertain email submissions or other external actions as a test.
+5. Text `Test icarus/approval.py in project icarus` for a syntax check. Then text `In project icarus, how does approval work?`. Icarus reads small candidate files locally to prepare a preview. Inspect the proposed list of up to three files before approving local analysis, a second review and a screened response. Compare the result with the actual files. No edits are made.
 
 Approval is bound to the specific proposal. The bridge checks delivery of the preview and consumes the ID before execution. A suite fingerprint is different from its approval ID. The suite checks a fixed set of four pinned source files. It does not execute arbitrary commands, run the complete product suite or establish that another project is safe. If the checkout or file hashes differ, check [suites.py](suites.py) and the release revision. Do not weaken the sandbox or repin modified code to clear a failure.
 
@@ -131,19 +138,51 @@ Remove this grant if it was only for testing.
 icarus-text remove-project icarus
 ```
 
-## 6. Optional personal integrations
+## 6. Optional integrations and live checks
+
+### A reviewed phone profile
+
+Follow [the profile walkthrough](PROFILE.md) to create a separate, owner-only `~/.config/icarus/phone-profile.json`. Use only non-sensitive sample preferences. In private Terminal, run `icarus-text profile-enable`, read every entry, type `ENABLE` and authenticate. Text `profile writing` and approve only if the requested topic is correct. Verify that just the selected entry arrived verbatim. Run `icarus-text profile-disable` and verify a new lookup cannot return it. Re-enable only after reviewing the entries again. The plaintext source stays on the Mac, separate from encrypted phone conversations and normal CLI memory.
+
+### Calendar and Mail
 
 Use only the commands the owner chooses. Each requires the owner at the Mac. Check the configured Apple accounts first. Review prompts for the local Icarus Organizer app in System Settings under Privacy & Security.
 
 | Capability | Local command | Verification |
 | --- | --- | --- |
-| Calendar metadata | `icarus-text authorize-calendar` | Review the requested calendar access. Text `calendar today` and compare the result with a harmless known event. |
-| Apple Mail headers | `icarus-text authorize-mail` | Review Automation access to Apple Mail. Text `mail unread`. The scan is bounded to inbox headers. |
+| Calendar metadata | `icarus-text authorize-calendar` | Review the requested calendar access. Text `When am I free tomorrow?` and compare with your calendar. |
+| Apple Mail headers | `icarus-text authorize-mail` | Open Apple Mail first. Review Automation access. Text `Check for unread email`. The scan covers up to 100 inbox headers. |
 | Outgoing Apple Mail identity | `icarus-text mail-sender ADDRESS` | Replace `ADDRESS` privately with one enabled, unambiguous Apple Mail address. Confirm the selected sender before any send approval. |
 
 The sender address is a command argument and may appear in shell history. Keep that step in a private local Terminal. If necessary, use `read -r sender` on its own line, enter the address, then run `icarus-text mail-sender "$sender"` and `unset sender`. Never enter a password or token there. Review automatic copies and account rules. To exercise a preview without sending anything, draft a harmless message to yourself and deny the matching request. A real send needs separate authorization and confirmation at the destination.
 
-Use `icarus-text inbox` to list pending item types and IDs. Use `icarus-text report ID` for local authenticated review of results. Treat retrieved content as untrusted. Use `icarus-text review ID` only after inspecting the exact request. This can open a supervised local session. Review items expire after 30 minutes. Texting a request for broad desktop, browser or connector access does not grant unattended control. A connector listed by `icarus mcp` may need separate sign-in or its original host.
+### Test an offline document or media job
+
+For a harmless document check, use an unused alias `app` and a new local sample checkout. Run these commands from the same Terminal. They create one tracked example without a commit or remote.
+
+```sh
+sample="$(mktemp -d "$HOME/Developer/icarus-phone-demo.XXXXXX")"
+git -C "$sample" init -q
+printf '%s\n' 'The sample banner changed from blue to green.' > "$sample/guide.md"
+git -C "$sample" add -- guide.md
+icarus-text allow-project app "$sample"
+```
+
+Text `Research offline app guide.md | What changed?`. Verify the file and question, then approve. Expect a screened excerpt about a change from blue to green or a notice that the excerpt was withheld. Use `icarus-text report ID` to inspect the local result after authenticating. A withheld or wrong result does not establish successful phone delivery of the answer.
+
+For image, speech or video checks, put short, non-sensitive examples you own in that sample checkout and track only the intended files with `git add`. Follow the [media examples and limits](README.md#analyze-a-registered-file). Compare the result with a direct local command, such as `icarus video demo.mp4 'What changed?' --verify` from the sample folder. The phone takes a project alias and relative path. It does not ingest attachments. Preview preparation fingerprints the input locally. Approval covers analysis and an excerpt of up to 400 characters through Linq. Remove the grant with `icarus-text remove-project app` when finished. The sample folder remains on disk.
+
+### Screen summary and supervised work
+
+On the unlocked Mac, close sensitive windows and display a harmless test page on the main screen. Text `What is on my Mac screen?`. Read the capture warning before approving one snapshot. If macOS asks, review Screen Recording access for the actual capturing process in Privacy & Security. A Terminal permission alone may not cover the background listener. If permission was unavailable, verify it locally and request a fresh preview. Check that only a short text description arrived and compare it with the visible page. This read-only step cannot click, type or transmit the image.
+
+For supervision, text `browser Read a public example page`. Check `icarus-text inbox`, then run `icarus-text review ID` to inspect the request. Press Return to decline and use `icarus-text dismiss ID` to remove it. To exercise a real session, make a fresh request, confirm its exact ID and authenticate on the Mac. Review further tool prompts individually. Broader `computer TASK`, `browser TASK`, `work PROJECT TASK` and `mcp SOURCE:NAME TASK` requests expire after 30 minutes. Session results stay on the Mac. A connector listed by `icarus mcp` may require sign-in or its original host.
+
+### Optional external services
+
+Phone Ergo starts disabled. If the owner wants it, install the AWS CLI at `/opt/homebrew/bin/aws` and configure a dedicated named profile authorized for Bedrock. Review the [base AWS setup](../../README.md) first. After phone pairing, run `icarus-text bedrock-profile NAME` with the existing profile name and authenticate on the Mac. Never supply a key or token. This selects a profile for the pairing. It does not test AWS connectivity.
+
+Text `Ask Ergo to explain what a lunar eclipse is.` and deny the first preview. Only if the owner accepts AWS charges and global routing, repeat and approve the new preview. It sends one public question of up to 210 characters to Bedrock through `us-west-2`, without local files or chat history. Treat the answer as unverified. Disable future consultations with `icarus-text bedrock-profile off`. Ordinary local questions do not depend on AWS.
 
 Public research sends explicit search terms to outside services, or fetches the supplied public HTTPS pages. Use non-sensitive inputs. Chrome's phone-approved page preview is an inert excerpt. It does not navigate a signed-in tab or verify the page's claims.
 
@@ -160,7 +199,7 @@ The Mac must be awake, online and logged into the enrolled macOS account. The sc
 | `unknown`, `unsafe` or `downgrade` | Inspect the phone thread, provider status and any actual action destination. The provider may already have processed the request. Do not resend blindly. |
 | New phone or lost device | Pause locally immediately. Review the provider contact and credentials before choosing to pair again. |
 
-**Data and recovery.** The runtime lives under `~/.local/share/icarus/linq/`. Keep this directory private and outside Git, sync folders and support bundles. The queue and phone records use a Keychain-backed encryption key. The Mac, phone and provider have separate storage. This cannot protect a compromised Mac user account or provider. Up to six recent turns and twelve reports are retained for up to a day. Explicit phone preferences and project grants last until removed or the pairing is cleared. Staged project copies are separate files. Review those separately before removing anything.
+**Data and recovery.** The runtime lives under `~/.local/share/icarus/linq/`. Keep this directory private and outside Git, sync folders and support bundles. The queue and phone records use a Keychain-backed encryption key. The Mac, phone and provider have separate storage. This cannot protect a compromised Mac user account or provider. Up to six recent turns and twelve reports are retained for up to a day. Explicit phone preferences and project grants last until removed or the pairing is cleared. Staged project copies, local profile source, AWS credentials and macOS permissions are separate. Review those independently.
 
 - `icarus-text stop` unloads the listener for this login and preserves the pairing. Use `icarus-text start` to resume. Check that no work is pending before planned stops.
 - `icarus-text pause` or a verified `STOP` text **clears the pairing and its phone records**, including saved phone preferences and project grants. It cancels pending work but cannot retract an action already sent. Use the local command if the listener is unreachable. Re-pairing and optional grants must be repeated.

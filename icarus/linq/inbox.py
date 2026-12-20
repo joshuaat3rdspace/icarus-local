@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import sqlite3
+import subprocess
 import threading
 import time
 from datetime import datetime
@@ -229,7 +230,7 @@ class Inbox:
                 try:
                     reply=self.assistant.respond(self,generation,r,p,text,safe)
                     require(type(reply) is str and 0<len(reply)<=500 and reply.isprintable(),"filtered")
-                except (ValueError,RuntimeError,TypeError,OSError,KeyError,IndexError,TimeoutError):
+                except (ValueError,RuntimeError,TypeError,OSError,KeyError,IndexError,subprocess.SubprocessError):
                     reply="That task did not finish. Check the Mac before retrying any action. Send Icarus help for examples."
             else:
                 require(worker.permitted(text),"filtered")

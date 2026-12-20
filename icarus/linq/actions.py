@@ -17,13 +17,14 @@ ADDRESS=re.compile(r"[A-Za-z0-9_.+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A
 
 
 def propose(locker, row, kind, values, preview):
-    if kind not in {"mail","desktop","stage","suite","connector","release"}:
+    if kind not in {"mail","desktop","stage","suite","connector","release",
+                    "brain","diagnostics","media","workspace","capture","ergo"}:
         raise ValueError("Unknown action")
     if not preview or not preview.isprintable() or len(preview)>397:
         return "Too long for a complete preview. Shorten it. No action taken."
     item=dict(kind=kind,values=values,preview=preview,mid=row["mid"],created=locker.box.now())
     key=locker.put("confirm",item)
-    return f"{preview} Expires in 5 min. To cancel send DENY {key}. To proceed send this entire phrase: APPROVE {key}"
+    return f"{preview} Expires in 5 min. Send DENY {key} to cancel. To proceed send exactly APPROVE {key}"
 
 
 def email(locker, row, text):
@@ -59,8 +60,9 @@ def stage(locker, row, key):
     item=dict(locker.rows("report")).get(key)
     if not item or item.get("kind")!="fix":
         return "No eligible patch found. Use the ID from a completed project fix."
+    display=item["file"].replace(".","[.]")
     return propose(locker,row,"stage",dict(report=key,hash=hashlib.sha256(item["body"].encode()).hexdigest()),
-        f"Create an isolated copy of {item['file']} with patch {key} in {item['alias']} staging. Original unchanged.")
+        f"Create an isolated copy of {display} with patch {key} in {item['alias']} staging. Original unchanged.")
 
 
 def _publish_copy(locker,key,values,cancelled):
@@ -83,6 +85,18 @@ def _publish_copy(locker,key,values,cancelled):
 def _perform(locker,key,item,cancelled):
     kind, spec=item["kind"],item["values"]
     if cancelled(): raise ValueError("Cancelled")
+    if kind=="brain":
+        import brain
+        return brain.execute(spec,cancelled)
+    if kind=="diagnostics":
+        import diagnostics
+        return diagnostics.execute(spec,cancelled)
+    if kind=="media":
+        import media_jobs
+        return media_jobs.execute(locker,spec,cancelled)
+    if kind in ("workspace","capture","ergo"):
+        import requests_local
+        return requests_local.execute(locker,kind,spec,cancelled)
     if kind=="desktop":
         import desktop
         return desktop.execute(spec,cancelled)

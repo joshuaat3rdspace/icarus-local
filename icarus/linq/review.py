@@ -8,7 +8,7 @@ import sys
 from phone_store import Locker,project_identity
 
 LOCAL=("inbox","review","report","allow-project","remove-project","dismiss","authorize-calendar",
-       "authorize-mail","mail-sender")
+       "authorize-mail","mail-sender","profile-enable","profile-disable","bedrock-profile")
 ROOT=Path.home()/".local/share/icarus/linq"
 
 
@@ -44,7 +44,7 @@ def _start(item,store):
             raise ValueError("Project registration changed")
         os.chdir(store.root(identity["name"]))
     else:
-        os.chdir(icarus.BRAIN)
+        os.chdir(icarus.CONFIG)
     from argparse import Namespace
     skills,roles=icarus.catalog()
     return icarus.chat(Namespace(mode="ultra",computer=False,web=False,ergo=kind=="ergo",
@@ -53,7 +53,8 @@ def _start(item,store):
 
 def local(action,args,box):
     if not sys.stdin.isatty() or not sys.stdout.isatty(): raise ValueError("Use Terminal on the paired Mac")
-    expected={"inbox":0,"allow-project":2,"authorize-calendar":0,"authorize-mail":0}
+    expected={"inbox":0,"allow-project":2,"authorize-calendar":0,"authorize-mail":0,
+              "profile-enable":0,"profile-disable":0}
     if len(args)!=expected.get(action,1): raise ValueError("Check arguments in the messaging guide.")
     if action.startswith("authorize-") or action=="mail-sender":
         import organizer
@@ -63,6 +64,14 @@ def local(action,args,box):
         print(organizer.set_sender(args[0]) if action=="mail-sender" else organizer.authorize(action[10:]))
         return
     store=Locker(box,box.get("pairing"))
+    if action=="bedrock-profile":
+        import requests_local
+        print(requests_local.configure(store,args[0],authenticate))
+        return
+    if action in ("profile-enable","profile-disable"):
+        import brain
+        print(brain.configure(action,store,authenticate))
+        return
     if action=="inbox":
         for kind in ("review","confirm","report","project"):
             for key,row in store.rows(kind):

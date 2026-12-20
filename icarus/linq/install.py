@@ -18,8 +18,9 @@ AGENT=HOME/"Library/LaunchAgents"/(LABEL+".plist")
 LINK=HOME/".local/bin/icarus-text"
 FILES=("inbox.py","provider.py","relay.mjs","service.py","transport.py","vault.py","worker.py",
        "actions.py","assistant.py","desktop.py","organizer.py","phone_mcp.py","phone_store.py",
-       "project.py","research.py","review.py","suites.py")
-SHARED=("local_memory.py","web_proxy.py","connectors.py")
+       "project.py","research.py","review.py","suites.py","brain.py","natural.py",
+       "requests_local.py","media_jobs.py","diagnostics.py")
+SHARED=("local_memory.py","web_proxy.py","connectors.py","ergo_mcp.py")
 
 
 def check(condition):
