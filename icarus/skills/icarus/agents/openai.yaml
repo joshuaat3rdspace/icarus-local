@@ -1,0 +1,4 @@
+interface:
+  display_name: "Icarus 2.0"
+  short_description: "Hand off a bounded task to local Muse Glimmer"
+  default_prompt: "Use $icarus for a local second opinion on this change."

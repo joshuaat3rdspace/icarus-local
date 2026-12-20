@@ -1,0 +1,4 @@
+#!/bin/zsh -f
+set -eu
+umask 077
+exec "$HOME/.local/share/icarus/venv/bin/python" -IB "${0:A:h}/icarus.py" "$@"

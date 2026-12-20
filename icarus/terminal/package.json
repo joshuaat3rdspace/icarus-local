@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "@opencode/cli-darwin-arm64": "2.6.6"
+  }
+}
