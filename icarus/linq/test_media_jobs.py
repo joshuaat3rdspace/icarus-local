@@ -270,6 +270,21 @@ else:
             jobs.execute(self.store, spec, active)
         self.assertFalse(self.store.reports)
 
+    def test_closed_input_cannot_pass_off_an_unrelated_answer(self):
+        self.cli.write_text("print('unrelated answer')\n")
+        spawn = subprocess.Popen
+
+        def early_exit(*args, **kwargs):
+            child = spawn(*args, **kwargs)
+            if args[0][0] == sys.executable:
+                child.wait(timeout=10)
+            return child
+
+        with patch.object(subprocess, "Popen", side_effect=early_exit):
+            with self.assertRaisesRegex(ValueError, "before reading"):
+                jobs.execute(self.store, self.proposal(), active)
+        self.assertFalse(self.store.reports)
+
     def test_child_errors_controls_and_overflow(self):
         for code in ("raise RuntimeError('private error')", "print('abc\\x1b[0m')",
                      "print('a' * 100000)", "print('   ')"):

@@ -238,9 +238,14 @@ def _run(folder, cmd, filename, question, cancelled):
         stderr=subprocess.DEVNULL, shell=False, close_fds=True, umask=0o077,
     ) as proc:
         try:
-            if cmd != "transcribe":
-                proc.stdin.write(prompt.encode())
-            proc.stdin.close()
+            try:
+                with proc.stdin as request:
+                    if cmd != "transcribe":
+                        request.write(prompt.encode())
+            except BrokenPipeError:
+                # A worker that exited before the prompt flushed cannot have
+                # answered this request, even if it returned a successful exit.
+                raise ValueError("Local analysis ended before reading its request.") from None
             deadline = time.monotonic() + _WAIT
             with selectors.DefaultSelector() as selector:
                 selector.register(proc.stdout, selectors.EVENT_READ)
