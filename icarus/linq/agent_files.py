@@ -16,6 +16,7 @@ import time
 
 from phone_store import ALIAS, project_identity
 import project
+import public_reference as refs
 import worker
 
 
@@ -175,15 +176,20 @@ def _parent(root, name, *, create=False):
         os.close(fd)
 
 
-def _read(fd, leaf):
+def _raw(fd, leaf, limit):
     flags = os.O_RDONLY | os.O_NONBLOCK | project._NOFOLLOW
     with os.fdopen(os.open(leaf, flags, dir_fd=fd), "rb") as src:
         info = os.fstat(src.fileno())
         _require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
                  and stat.S_IMODE(info.st_mode) in (0o600, 0o640, 0o644)
-                 and info.st_nlink == 1 and 0 < info.st_size <= project._LIMIT)
-        data = src.read(project._LIMIT + 1)
+                 and info.st_nlink == 1 and 0 < info.st_size <= limit)
+        data = src.read(limit + 1)
         _require(len(data) == info.st_size and os.fstat(src.fileno()).st_ctime_ns == info.st_ctime_ns)
+    return data, info
+
+
+def _read(fd, leaf):
+    data, info = _raw(fd, leaf, project._LIMIT)
     value = project._text(data.decode("utf-8"), project._LIMIT)
     norm = worker._normalize(value)
     _require(not value.startswith("#!") and not _UNSAFE.search(norm)
@@ -210,21 +216,41 @@ def populate(store, alias, work: Path):
         before = {}
         size = 0
         deadline = time.monotonic() + 12
+        published = alias == "icarus" and root.name == "icarus-local"
+        reserved = {name.casefold() for name in refs.PUBLISHED} if published else set()
+        count = 0
         for name in _tracked(root):
-            if len(before) >= _MAX_FILES or time.monotonic() >= deadline:
+            if count >= _MAX_FILES or time.monotonic() >= deadline:
                 break
+            if name.split("/")[0].casefold() == refs.DIRECTORY:
+                continue
             leaf = Path(name).name
+            reference = name.casefold() in reserved
             try:
                 with _parent(root, name) as fd:
-                    value, info = _read(fd, leaf)
+                    if reference:
+                        # The exact bytes examined below are the only bytes copied.
+                        # A changed file cannot fall through to the editable route.
+                        data, info = _raw(fd, leaf, 65536)
+                        if not refs.matches(name, data):
+                            continue
+                        value = data.decode("utf-8")
+                    else:
+                        value, info = _read(fd, leaf)
             except (ValueError, OSError):
                 continue
             if size + info.st_size > _MAX_BYTES:
                 continue
-            with _parent(work, name, create=True) as fd:
-                _write(fd, leaf, value)
+            if reference:
+                target = name.replace("/", "__") + ".txt"
+                with _parent(work, refs.DIRECTORY + "/" + target, create=True) as fd:
+                    _write(fd, target, value, mode=0o400)
+            else:
+                with _parent(work, name, create=True) as fd:
+                    _write(fd, leaf, value)
+                before[name] = value
             size += info.st_size
-            before[name] = value
+            count += 1
         return before
     except _ERRORS:
         raise ValueError("Couldn't verify this project copy. Check registration and access.") from None
@@ -260,6 +286,9 @@ def _plan(store, alias, work, before, name, backup):
     ext = _eligible(name, edit=True)
     _require(name in before and type(before[name]) is str)
     root = _location(store, alias, work)
+    _require(name.split("/")[0].casefold() != refs.DIRECTORY)
+    if alias == "icarus" and root.name == "icarus-local":
+        _require(name.casefold() not in {path.casefold() for path in refs.PUBLISHED})
     revision = _tracked(root, name).get(name)
     _require(revision)
     leaf = Path(name).name

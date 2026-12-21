@@ -17,6 +17,7 @@ import tempfile
 import time
 
 import project
+import public_reference as refs
 
 
 _TIMEOUT = 15
@@ -132,6 +133,8 @@ def _copy(work, dest, cancelled, deadline, *, baseline=None):
                     entries += 1
                     _check(entries <= 512 and entry.name != ".git" and not entry.is_symlink())
                     name = entry.name
+                    if not parts and name.casefold() == refs.DIRECTORY:
+                        continue
                     if entry.is_dir(follow_symlinks=False):
                         if name.startswith(".") or name == "__pycache__":
                             continue

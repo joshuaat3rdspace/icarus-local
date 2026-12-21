@@ -21,6 +21,12 @@ icarus-text allow-project sample /absolute/path/to/your/test-checkout
 
 If the path still exists but macOS has reassigned the disk number, check the checkout in Terminal, then run `icarus-text refresh-project sample` on the Mac. Read the path and authenticate as the device owner. Cancellation preserves the old grant. A changed folder identity requires a separate registration decision. On the internal macOS data volume, new and refreshed grants bind the volume UUID digest, path, directory identity and Git directory identity. Other volumes keep strict device checks.
 
+### Inspect Icarus itself
+
+If your checkout is named `icarus-local` and you registered it as `icarus`, text “Let's work on project icarus”. Read the preview before confirming. Ask “How long do I have to respond to an approval?” or “What happens if I close the session?” Use `terminal status` for separate counts of working files and read-only sources. Use `exit terminal` to discard the copy.
+
+The bridge compares selected local source files to [the published reference revision](https://github.com/joshuaat3rdspace/icarus-local/tree/4643efc630435508f4ea1167393a68868e4b7cbb) offline. It uses a [reviewed list of file digests](public_reference.py) installed with the bridge. An exact match can be included as read-only text under `icarus_refs`, up to 64 KiB per file. These copies count toward the aggregate file and byte limits. They cannot be applied or used as tests. Modified versions of listed files are omitted. Coverage can shrink after upgrades until the reference list is reviewed again. Other projects retain the normal screening rules. Never create the list from private files.
+
 ## A conversation to try
 
 | Owner message | Expected behavior |

@@ -9,6 +9,7 @@ import subprocess
 import time
 
 import runtime
+import public_reference as refs
 import terminal
 import worker
 from voice import VOICE
@@ -24,6 +25,7 @@ _PROFILE = """
  (subpath (param "CLIENT")) (subpath (param "PLUGIN")) (literal "/")
  (subpath (param "SESSION")))
 (allow file-write* (subpath (param "SESSION")) (literal "/dev/null"))
+(deny file-write* (subpath (param "REFERENCE")))
 (allow process-fork sysctl-read mach-lookup file-read-metadata)
 (allow process-exec (subpath (param "CLIENT")))
 (deny mach-lookup (global-name "com.apple.securityd") (global-name "com.apple.security.agent"))
@@ -65,7 +67,8 @@ def _launch(base, port):
         env[f"XDG_{area}_HOME"] = str(base / area.lower())
     plugin = runtime.BASE / "venv/lib/python3.12/site-packages/muse_inference/opencode"
     cmd = ["/usr/bin/sandbox-exec", "-D", f"CLIENT={runtime.CLIENT.parent}",
-           "-D", f"PLUGIN={plugin}", "-D", f"SESSION={base}", "-p", _PROFILE,
+           "-D", f"PLUGIN={plugin}", "-D", f"SESSION={base}",
+           "-D", f"REFERENCE={base / 'work' / refs.DIRECTORY}", "-p", _PROFILE,
            str(runtime.CLIENT), "acp", "--log-level", "error"]
     return cmd, env
 

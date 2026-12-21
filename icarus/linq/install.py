@@ -21,7 +21,8 @@ FILES=("inbox.py","provider.py","relay.mjs","relay_owner.py","service.py","trans
        "project.py","research.py","review.py","suites.py","brain.py","natural.py",
        "requests_local.py","media_jobs.py","diagnostics.py","conversation.py","standby.py","thread_chat.py",
        "profile_policy.py","reading_context.py","briefing.py","report_followup.py",
-       "agent_acp.py","agent_files.py","agent_session.py","agent_checks.py","agent_intent.py","intent_choice.py")
+       "agent_acp.py","agent_files.py","agent_session.py","agent_checks.py","agent_intent.py","intent_choice.py",
+       "public_reference.py")
 SHARED=("local_memory.py","web_proxy.py","connectors.py","ergo_mcp.py","mac_status.py","mac_checks.py",
         "storage_audit.py","linked_usage.py","download_summary.py",
         "maintenance.py","download_trash.py","cache_service.py","runtime.py","terminal.py","voice.py")
