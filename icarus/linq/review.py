@@ -5,9 +5,9 @@ import os
 import subprocess
 import sys
 
-from phone_store import Locker,project_identity
+from phone_store import Locker,registration,refresh
 
-LOCAL=("inbox","thread","profile-direct","profile-confirm","review","report","allow-project","remove-project","dismiss","authorize-calendar",
+LOCAL=("inbox","thread","profile-direct","profile-confirm","review","report","allow-project","refresh-project","remove-project","dismiss","authorize-calendar",
        "authorize-mail","mail-sender","profile-enable","profile-disable","bedrock-profile")
 ROOT=Path.home()/".local/share/icarus/linq"
 
@@ -87,12 +87,18 @@ def local(action,args,box):
             for key,row in store.rows(kind):
                 print(kind,key,row.get("kind",row.get("name","")))
         return
+    if action=="refresh-project":
+        refresh(store,args[0],authenticate)
+        print("Refreshed",args[0])
+        return
     if action=="allow-project":
         name,path=args
-        record=project_identity(name,Path(path).expanduser())
+        record=registration(name,Path(path).expanduser())
         if name in store.roots(): raise ValueError("Alias already registered")
         print("Allow scoped source work on",json.dumps(str(path)),"as",name)
         authenticate()
+        if registration(name,Path(path).expanduser())!=record:
+            raise ValueError("Project changed during confirmation")
         store.put("project",record)
         print("Registered",name)
         return

@@ -1,5 +1,7 @@
 # Continue the same conversation on iPhone and Mac
 
+For coding tasks, follow-ups, Python tests, one-file approvals and maintenance, see the [paired Terminal guide](TERMINAL.md).
+
 Use the [setup guide](SETUP.md) to pair one phone. For an existing installation, [update the CLI before reinstalling the matching adapter](SETUP.md#8-upgrade-and-hand-back). The bridge requires `thread` and the `--dialog` and `--discover` handoff options. The original `v2.1.0` tag is incompatible.
 
 ## Pick the right session

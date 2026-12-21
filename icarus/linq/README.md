@@ -1,5 +1,7 @@
 # Icarus by iMessage
 
+For coding tasks, follow-ups, Python tests, one-file approvals and maintenance, see the [paired Terminal guide](TERMINAL.md).
+
 The [setup walkthrough for a new Mac](SETUP.md) covers the base installation, Linq enrollment, owner pairing, permissions, live checks, recovery and an agent handoff. The add-on is optional. Local Icarus still works offline. Texting requires an awake, online Mac with its owner logged in.
 
 Already paired? See [upgrade and rollback](SETUP.md#8-upgrade-and-hand-back) before installing a new bridge. The old `v2.1.0` tag lacks the required CLI support.
@@ -96,7 +98,7 @@ You can also start directly in Terminal. Use `icarus --computer` for foreground 
 
 The phone cannot grant itself new tools, run an arbitrary shell command, control arbitrary desktop inputs, enter login data, approve production deployments or enroll another person. No unattended financial actions. Direct connector reads are explicitly mapped in [phone_mcp.py](phone_mcp.py). Client-only tools and account sign-ins remain with their original app.
 
-Use `icarus-text inbox` to list encrypted items, `icarus-text report ID` to display a local result, or `icarus-text dismiss ID` to remove it. Source work is limited to accepted file types and tracked non-ignored files up to 14 KiB. Approved staged copies live in `~/.local/share/icarus/linq/staged/` and require separate cleanup. The phone never edits the working tree. Text preferences are independent of the regular Icarus memory store.
+Use `icarus-text inbox` to list encrypted items, `icarus-text report ID` to display a local result, or `icarus-text dismiss ID` to remove it. Source work is limited to accepted file types and tracked non-ignored files up to 14 KiB. Approved staged copies live in `~/.local/share/icarus/linq/staged/` and require separate cleanup. The separate paired Terminal workflow can apply an eligible edit after its exact one-time preview. Text preferences are independent of the regular Icarus memory store.
 
 ## Service health
 

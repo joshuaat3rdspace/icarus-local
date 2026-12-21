@@ -88,6 +88,8 @@ class _Dialogue:
 
 
 def _ask(store, text, safe):
+    if conversation._CAPABILITIES.fullmatch(text) and safe():
+        return conversation.POWER, None
     kind=(assistant.mac_checks.explicit(text) or assistant.reading_context.next_check(store,text))
     if not kind and _question(text):
         plan=briefing.direct(text)

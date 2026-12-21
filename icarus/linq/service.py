@@ -80,13 +80,16 @@ def run_jobs(box,p,stop,online):
         def is_set(self):
             return stop.is_set() or not online.is_set()
     gate=Gate()
-    with assistant.worker.conversation_session():
+    with assistant.worker.conversation_session(), contextlib.ExitStack() as stack:
+        stack.callback(assistant.agent_session.close)
         while not stop.is_set():
+            assistant.agent_session.expire()
             if online.is_set() and box.process(p,gate):
                 continue
             with box.lock:
                 active=box.get("mode")=="active"
             if not online.is_set() or not active:
+                assistant.agent_session.close()
                 assistant.worker.release_model()
             stop.wait(.35)
 

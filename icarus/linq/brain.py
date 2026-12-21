@@ -264,8 +264,8 @@ def route(store, row, kind, question, catalog, control):
     import profile_policy
 
     if kind == "help":
-        return ("I can draft replies, check connected mail or calendars and review registered projects. "
-                "Sending mail or running tests needs confirmation. Hands-on browser and computer tasks "
+        return ("I can draft replies, check mail or calendars, inspect your Mac and fix code in a copy. "
+                "Sending mail, testing and applying a small edit need confirmation. Hands-on browser and computer tasks "
                 "need your review on the Mac.")
     if kind in ("skills", "roles"):
         try:

@@ -8,6 +8,7 @@ import worker
 # These are labels, never previews, identifiers, amounts, destinations or
 # excerpts. A previous message or generated answer is never dispatched again.
 LABELS={
+    "agent_open":"the Terminal session","agent_apply":"the file change","agent_check":"the Python tests",
     "briefing":"your daily briefing","profile":"your profile", "writing":"your writing style", "work":"your work preferences",
     "decisions":"your standing decisions", "calendar":"your calendar", "mail":"your inbox",
     "outgoing":"the email", "diagnostics":"the health check", "suite":"the tests",
@@ -18,6 +19,7 @@ LABELS={
     "roles":"the role list", "projects":"the project list", "chat":"the conversation",
     "help":"available capabilities","task":"the request","review":"a supervised Mac task",
     "storage":"Mac storage","mac_status":"Mac performance","battery":"Mac power",
+    "uv_prune":"the uv cache cleanup","trash_one":"the move from Downloads to Trash",
     "memory":"Mac memory","uptime":"Mac uptime",
 }
 PROFILE={"profile","writing","work","decisions"}
@@ -45,8 +47,28 @@ _TOPIC=re.compile(r"(?:(?:and|what about|how about|what does it say about|what d
                   r"(?: please| again| then)?")
 
 
+_DENIAL = re.compile(
+    r"(?i)\b(?:i (?:can only|only) (?:chat|answer questions|provide text)|"
+    r"i(?:['’]m| am) (?:only |just )?(?:a )?(?:chat(?:bot)?[- ]only|text[- ]only|just a chatbot)|"
+    r"(?:i|we) (?:have no|don['’]t have|do not have|lack) (?:any |live |the |direct )*"
+    r"(?:tools?|external actions|tool access|access to tools)|"
+    r"(?:i|we) (?:can['’]t|cannot) (?:use|call|access) (?:any |real |live )*tools)\b")
+_CAPABILITIES = re.compile(
+    r"(?i)(?:(?:hey )?icarus[,! ]+)?(?:(?:so|and|ok|okay|well|wait|but)[, ]+)*"
+    r"(?:(?:can|could) you (?:actually |really |even )?(?:do (?:anything|more)(?: else)? (?:other |besides |than )*"
+    r"(?:just )?(?:chat|talk|text|answer questions)\w*|(?:use|access) (?:any |your |the )?tools|"
+    r"(?:actually )?(?:take action|do things|perform tasks|run tasks|do real work))|"
+    r"do you (?:actually |still |even )?have (?:any |real )?(?:tools|tool access)|"
+    r"are you (?:just |only )?(?:a )?(?:text[- ]only|chat[- ]only|chat ?bot|chatting|able to use tools))"
+    r"(?: (?:here|now|yet|in this chat|over imessage|from my phone|via text))?[?.!]*")
+POWER = ("I can check your Mac, look at your calendar, draft a reply or work on a bug with you. "
+         "Tell me what you want fixed and which project it's in. I can try the fix in a copy, "
+         "run Python tests and show you the exact edit before it goes into the project. "
+         "New permissions and hands-on browser control still need the Mac.")
+
+
 def contradiction(value):
-    return bool(_STALE.search(value))
+    return bool(_STALE.search(value) or _DENIAL.search(value))
 
 
 def _sent(store,mid):

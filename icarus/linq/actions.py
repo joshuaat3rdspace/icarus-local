@@ -17,8 +17,8 @@ ADDRESS=re.compile(r"[A-Za-z0-9_.+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A
 
 
 def propose(locker, row, kind, values, preview):
-    if kind not in {"mail","desktop","stage","suite","connector","release",
-                    "brain","diagnostics","media","workspace","capture","ergo"}:
+    if kind not in {"mail","desktop","stage","suite","connector","release","agent_open","agent_check","agent_apply",
+                    "brain","diagnostics","media","workspace","capture","ergo","uv_prune","trash_one"}:
         raise ValueError("Unknown action")
     if not preview or not preview.isprintable() or len(preview)>397:
         return "Too long for a complete preview. Shorten it. No action taken."
@@ -85,6 +85,12 @@ def _publish_copy(locker,key,values,cancelled):
 def _perform(locker,key,item,cancelled):
     kind, spec=item["kind"],item["values"]
     if cancelled(): raise ValueError("Cancelled")
+    if kind in ("agent_open","agent_check","agent_apply"):
+        import agent_session
+        return agent_session.execute(locker,kind,spec,cancelled)
+    if kind in ("uv_prune","trash_one"):
+        import maintenance
+        return maintenance.execute(kind,spec,cancelled)
     if kind=="brain":
         import brain
         return brain.execute(spec,cancelled)

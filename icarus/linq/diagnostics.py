@@ -64,7 +64,7 @@ def parse(text):
 # Pin the small installed launcher shared by both distributions. Bind each
 # approval to the local implementation and reject updates during the preview.
 _LAUNCHER_SHA256 = "958bdff189bc56aa46616f3013b2a867ac607b955a0927f82bda3ea753480359"
-_COMMON = ("icarus", "icarus.py", "runtime.py", "VERSION", "local_memory.py")
+_COMMON = ("icarus", "icarus.py", "runtime.py", "VERSION", "local_memory.py", "voice.py")
 _DOCTOR = ("media.py", "speech.py", "mac_mcp.py", "mac_ax.py", "mac_capture.py")
 _EXTRA = {"doctor": _DOCTOR, "verify": _DOCTOR, "chrome": ("chrome_install.py",),
           "updates": ("updater.py", "UPDATE_REMOTE", "UPDATE_SIGNER")}

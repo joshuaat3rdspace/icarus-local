@@ -10,7 +10,12 @@ const hash = f => createHash("sha256").update(fs.readFileSync(path.join(bin, f))
 if (process.stdout.isTTY || process.stdin.isTTY ||
     JSON.parse(fs.readFileSync(path.join(bin, "package.json"))).version !== "2.8.1" ||
     hash("dist/commands/webhooks/listen.js") !== "a6f95759ea450158b4bb132224ca0efb33f6b0673b2fa80e60a441bc70777e97") process.exit(72);
-const token = fs.readFileSync(0, "utf8");
+let token;
+try {
+    token = fs.readFileSync(0, "utf8");
+} catch {
+    process.exit(73);
+}
 if (!/^[!-~]{1,4096}$/.test(token)) process.exit(73);
 const owner = process.ppid;
 if (owner <= 1 || (process.env.ICARUS_RELAY_PARENT && process.env.ICARUS_RELAY_PARENT !== String(owner))) process.exit(75);

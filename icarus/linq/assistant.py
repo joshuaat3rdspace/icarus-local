@@ -20,13 +20,16 @@ if not (HERE/"local_memory.py").exists():
 import local_memory
 import mac_status
 import mac_checks
+import maintenance
+import agent_session
+import intent_choice
 import reading_context
 import briefing
 import report_followup
 
 HELP=("Ask in your own words. Try “What can you do?”, “List my roles”, “When am I free tomorrow?”, "
       "“Check for unread email”, “Run the Icarus tests” or “Check Icarus health”. "
-      "Other options include ultra, skills, projects, connectors, research, video, image, transcribe, "
+      "Say “start terminal” or “work on project NAME”. Also ultra, skills, projects, research, video, transcribe, "
       "remember, memories, clear chat, more and pending. Reply APPROVE ID or DENY ID only to a matching preview. "
       "STOP unpairs. No secrets.")
 PROTECTED=re.compile(r"(?i)\b(?:passwords?|passcodes?|credentials?|otp|mfa|2fa|pin code|keychain|secrets?|"
@@ -113,6 +116,10 @@ def allowed(text):
         except ValueError: return False
         norm=norm.replace(arg,"date",1)
     if not norm or PROTECTED.search(norm) or worker._PRIVATE.search(norm): return False
+    # An exact filename can look like a link. Only the bounded maintenance
+    # grammar may accept it here, after the ordinary sensitive data checks.
+    if maintenance.parse(text): return True
+    if agent_session.accepts(text) or intent_choice.candidates(text): return True
     if cmd=="chat" and troubleshooting(text): return True
     if cmd=="consider" and arg==text: return True
     if cmd=="send" and arg.startswith("email "): return True
@@ -255,6 +262,8 @@ def _talk(store,cmd,arg,text,safe,mid,*,owner_chat=False):
     value=_clean_answer(answer)
     if measured and conversation.contradiction(answer):
         value=" ".join(measured[1][:-1])[:490]
+    elif owner_chat and conversation._DENIAL.search(answer):
+        return conversation.POWER
     elif conversation.contradiction(answer):
         # Don't let a model's self-description override live service capabilities.
         if mid is None:
@@ -355,7 +364,45 @@ def plain_chat(box,generation,row,text,safe):
 def respond(box,generation,row,p,text,safe):
     store=Locker(box,generation)
     if not safe() or not allowed(text): raise ValueError("Invalid request")
+    if conversation._CAPABILITIES.fullmatch(text):
+        conversation.note(store,row,"help","",text,conversation.POWER)
+        return conversation.POWER
+    # Only fresh, single-line owner text may create a preview. Never dispatch
+    # generated text, saved turns or approval messages through this parser.
+    if _split(text)[0] not in ("approve","deny"):
+        operation=maintenance.parse(text,storage=bool(reading_context.active(store) and _focus(store)=="storage"))
+        if operation:
+            kind,value=operation
+            try:
+                spec,preview=maintenance.propose(kind,value)
+            except (OSError,RuntimeError,ValueError,subprocess.SubprocessError):
+                if kind=="trash_one":
+                    return ("I couldn't verify that file. Check its exact name in Downloads, "
+                            "look for a duplicate in Trash and check folder permissions on the Mac. Nothing moved.")
+                return "I couldn't verify the local uv cache. Nothing changed."
+            if not safe(): raise ValueError("Cancelled")
+            reply=actions.propose(store,row,kind,spec,preview)
+            if safe(): conversation.note(store,row,kind,"",text,reply)
+            return reply
     cmd,arg=_request(text)
+    # Only the current authenticated, single-line owner request may nominate
+    # a fixed tool preview. Never replay chat, clipboard data or a model answer.
+    if (cmd not in ("approve","deny","measure","diagnostics","capture","tests","open",
+                    "role","skill","draft","ultra","brain","share","remember","work")
+            and not agent_session.accepts(text)):
+        choice=intent_choice.choose(text,safe)
+        if choice:
+            if not safe(): raise ValueError("Cancelled")
+            cmd,arg=choice
+            result=_dispatch(store,row,p,text,safe,cmd,arg)
+            if safe(): conversation.note(store,row,cmd,arg,text,result)
+            return result
+    result=agent_session.handle(store,row,text,safe,cmd)
+    if result is not None:
+        if not safe(): raise ValueError("Cancelled")
+        reply=_page(store,result)
+        conversation.note(store,row,"agent","",text,reply)
+        return reply
     if cmd!="measure":
         measurement=reading_context.next_check(store,text)
         if measurement: cmd,arg="measure",measurement

@@ -1,5 +1,7 @@
 # Set up Icarus by iMessage on a new Mac
 
+For coding tasks, follow-ups, Python tests, one-file approvals and maintenance, see the [paired Terminal guide](TERMINAL.md).
+
 This optional add-on connects one iPhone to one Icarus installation. The Mac runs Muse and initiates an outbound connection to Linq. The owner starts the conversation. No public web server, tunnel, hosted model, access to the Mac's Messages database or Full Disk Access is needed.
 
 **Existing installation?** Start with [upgrade and rollback](#8-upgrade-and-hand-back). The original `v2.1.0` tag predates the bridge. Use the base CLI and adapter from the same reviewed checkout. Check for the actual commands even if the displayed version number is unchanged.

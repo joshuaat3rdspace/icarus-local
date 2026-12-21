@@ -29,6 +29,8 @@ Clear Mac status questions can return a live reading immediately, without starti
 
 For a storage check in paired iMessage or authenticated `icarus thread`, ask “What's taking up space?” When Icarus offers to check snapshots and worktrees, reply “Go for it.” Then ask “What do those numbers mean?” Local Muse can interpret the recent measurements. A casual reply can continue a read-only check. It cannot approve an action or override a pending decision. See [what gets measured and shared](icarus/linq/CONVERSATION.md#investigate-storage-in-plain-english).
 
+For project work by paired iMessage, ask “Could you fix the bug in the sample repo and test it?” The [phone agent walkthrough](icarus/linq/TERMINAL.md) covers registration, approvals, local checks, applying one small change and recovery. Use `icarus mobile` for an optional reconnectable interactive Terminal, or `icarus cleanup --preview` to inspect a maintenance proposal.
+
 ## Install on a Mac
 
 - Use native arm64 macOS 26.2 or later. [Meta's runtime](https://dev.meta.ai/docs/muse-glimmer/muse-inference) requires Apple silicon. Plan for at least 32 GB of unified memory and leave room for other apps.
