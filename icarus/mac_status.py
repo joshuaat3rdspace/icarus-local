@@ -245,7 +245,8 @@ def _memory():
             "Check Activity Monitor > Memory > Memory Pressure. If yellow or red, close unused apps.")
 
 
-_FOLDERS = (("Local models",".cache/huggingface"), ("Build data","Library/Developer/Xcode/DerivedData"),
+_FOLDERS = (("Downloads","Downloads"), ("Local models",".cache/huggingface"),
+            ("Build data","Library/Developer/Xcode/DerivedData"), ("Android emulators",".android/avd"),
             ("Simulators","Library/Developer/CoreSimulator"), ("Caches","Library/Caches"),
             ("Icarus runtime",".local/share/icarus"), ("App archives","Library/Developer/Xcode/Archives"))
 
@@ -275,7 +276,54 @@ def _sizes():
     return sorted(found,reverse=True)
 
 
+def _storage_review(kind):
+    import storage_audit
+    if kind=="snapshots":
+        data = storage_audit.facts("snapshots")
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+        import linked_usage
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            other = pool.submit(linked_usage.facts)
+            data = storage_audit.facts("both" if kind=="audit" else kind)
+            linked = other.result()
+    detail = storage_audit.format_report(data)
+    if kind!="snapshots":
+        count, amount = linked["count"], linked["bytes"]
+        if type(count) is int and 0 <= count <= 100000:
+            if type(amount) is int and 0 <= amount <= 2**70:
+                qualifier = "Partial estimate" if linked["partial"] else "Estimate"
+                detail += f" {qualifier} for {count} other linked worktrees is {amount/10**9:.1f} GB."
+            else:
+                detail += f" Found {count} other linked worktrees. Sizes unavailable."
+            older, dated = linked.get("older"), linked.get("dated")
+            if type(older) is int and type(dated) is int and 0 <= older <= dated <= count and dated:
+                age = f" {older} of {dated} HEAD logs are 30+ days old. Age alone can't prove inactivity."
+                if len(detail)+len(age)<405:
+                    detail += age
+        else:
+            detail += " Other linked worktree sizes unavailable."
+    try:
+        _, free = _disk_bytes()
+        head = f"Your Mac has {free/10**9:.1f} GB free. "
+    except (OSError,ValueError):
+        head = "Free space unavailable. "
+    next_step = ("I can check worktree sizes next." if kind=="snapshots" else
+                 "I can compare other large folders next.")
+    result = head + detail
+    if len(result)+len(next_step)<499:
+        result += " " + next_step
+    return result
+
+
 def report(kind, text=""):
+    if kind == "downloads":
+        import download_summary
+        return download_summary.bounded_report()
+    if kind in ("audit","snapshots","worktrees"):
+        return _storage_review(kind)
+    if kind == "performance":
+        return report("overview")+" "+_memory()
     if kind == "battery":
         return _battery()
     if kind == "uptime":
@@ -307,9 +355,11 @@ def report(kind, text=""):
         if rows:
             parts = [f"{label} {size/10**9:.1f} GB" for size,label in rows[:4]]
             message += " Selected folder estimates include " + ", ".join(parts) + ". Actual savings may differ."
+            if not any(label=="Downloads" for _,label in rows):
+                message += " Some folders were unavailable or timed out."
         else:
             message += " I couldn't measure the selected folders in time."
-        return message+" See all categories in System Settings > General > Storage. Nothing was deleted."
+        return message+" Nothing was deleted. I can check snapshots and worktrees next."
     if kind == "advice":
         return message+" I haven't changed anything. Review large items first in System Settings > General > Storage. Ask what's taking up space for an estimate."
     return message+" I can check what's taking up space."

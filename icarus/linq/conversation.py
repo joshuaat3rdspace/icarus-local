@@ -8,7 +8,7 @@ import worker
 # These are labels, never previews, identifiers, amounts, destinations or
 # excerpts. A previous message or generated answer is never dispatched again.
 LABELS={
-    "profile":"your profile", "writing":"your writing style", "work":"your work preferences",
+    "briefing":"your daily briefing","profile":"your profile", "writing":"your writing style", "work":"your work preferences",
     "decisions":"your standing decisions", "calendar":"your calendar", "mail":"your inbox",
     "outgoing":"the email", "diagnostics":"the health check", "suite":"the tests",
     "desktop":"the Mac app", "media":"the file analysis", "workspace":"the project review",
@@ -23,6 +23,8 @@ LABELS={
 PROFILE={"profile","writing","work","decisions"}
 _STALE=re.compile(
     r"(?i)\b(?:text[- ]only (?:step|mode|assistant|environment|chat|context)|no.tools (?:step|mode)|"
+    r"i (?:do not|don['’]t) have (?:a tool or access|the (?:storage|disk|measurement) details|"
+    r"the tools? (?:here|in this chat)|access to (?:the |your )?(?:disk|storage) (?:readings?|details))|"
     r"(?:i|we) (?:do not|don['’]t|cannot|can['’]t|have no|lack|am unable to) (?:have |directly )?"
     r"(?:direct )?(?:access|see|use|read|interact with) (?:to )?(?:any |your |the |my )?"
     r"(?:local |private )?(?:\w*brain|files?|tools?|calendar|email|mail|inbox|profile|computer|mac|browser|"
@@ -129,7 +131,12 @@ def subject(action):
     return kind if kind in LABELS else "task"
 
 
-def note(store,row,cmd,arg,text,reply,decision=None):
+def measurement_topic(kind):
+    return {"overview":"mac_status","performance":"mac_status","battery":"battery",
+            "memory":"memory","uptime":"uptime"}.get(kind,"storage")
+
+
+def note(store,row,cmd,arg,text,reply,decision=None,*,based_on=None):
     """Log only a typed outcome, bound to the sending job and current pairing."""
     if cmd in ("more","pending","clear","reminder"): return
     if row["mid"] and any(v["mid"]==row["mid"] for _,v in store.rows("topic")): return
@@ -148,13 +155,21 @@ def note(store,row,cmd,arg,text,reply,decision=None):
     elif cmd in ("computer","chrome","browser","mcp","work"):
         name,phase="review","review"
     elif cmd=="measure":
-        name={"overview":"mac_status","battery":"battery","memory":"memory",
-              "uptime":"uptime"}.get(arg,"storage")
-    elif cmd in ("projects","roles","skills","calendar","mail","research","connectors","project","help"):
+        name=measurement_topic(arg)
+    elif cmd in ("briefing","projects","roles","skills","calendar","mail","research","connectors","project","help"):
         name=cmd
     else:
         name="chat"
-    store.put("topic",dict(name=name,phase=phase,mid=row["mid"]))
+    item=dict(name=name,phase=phase,mid=row["mid"])
+    if name=="chat" and based_on:
+        item["based_on"]=based_on
+    previous=None
+    if cmd=="measure" and phase=="reply":
+        import reading_context
+        previous=reading_context.active(store)
+    key=store.put("topic",item)
+    if cmd=="measure" and phase=="reply":
+        reading_context.save(store,key,arg,reply,previous)
 
 
 def _reminder(key,item,why=False):
@@ -180,6 +195,9 @@ def followup(store,cmd,arg,text):
     if cmd in ("approve","deny") and arg: return None
     repair=_REPAIR.fullmatch(q)
     yes=_YES.fullmatch(q)
+    if not yes and re.search(r"\b(?:access|permissions?)\b",q):
+        import mac_checks
+        yes=mac_checks.advance(text)
     why=_WHY.fullmatch(q)
     current=recent(store)
     last=current[0] if current else {}
@@ -220,7 +238,7 @@ def followup(store,cmd,arg,text):
             if previous and contradiction(previous[0][1]["assistant"]):
                 return "reminder",("I missed your question. I can check your profile, calendar or inbox. "
                                   "Which detail were you asking for?")
-    if name=="calendar" and re.fullmatch(r"(?:(?:what|how) about |and |also |instead |no,? |i meant )?(?:today|tomorrow)(?: instead| too)?",q):
+    if name in ("briefing","calendar") and re.fullmatch(r"(?:(?:what|how) about |and |also |instead |no,? |i meant )?(?:today|tomorrow)(?: instead| too)?",q):
         return "calendar","tomorrow" if "tomorrow" in q else "today"
     if name=="mail" and re.fullmatch(r"(?:what about |and |only |just )?(?:unread|the unread ones)",q):
         return "mail","unread"

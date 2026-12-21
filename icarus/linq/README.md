@@ -10,6 +10,10 @@ Messages pass through Linq. Keep credentials, sign-in codes, payment instruction
 
 **Mac status** is available by paired iMessage and in authenticated `icarus thread`. Ask `Do I have enough disk space for 50 GB?` or `What's taking up space?` You can also check system load, memory and swap, battery or uptime. Clear requests skip the model. For ambiguous wording, local Muse can suggest one fixed check for the bridge to validate. Aggregate readings need no per-message approval. See [measurement limits and an end-to-end check](CONVERSATION.md#switch-from-a-profile-question-to-live-mac-status).
 
+**Check your day.** Try `How is my day looking tomorrow?` or ask for your calendar and unread inbox together. After an eligible single report, `Show me the highlights` requests an excerpt preview. See [daily briefings](CONVERSATION.md#ask-for-a-daily-briefing) for access limits.
+
+**Follow a storage question through.** After a folder estimate, reply `Go for it` to continue with the offered read-only snapshot and worktree checks. Ask `What do those numbers mean?` for local interpretation. You can also ask `Check my Time Machine snapshots and worktrees.` directly. If an approval is pending, a casual reply cannot replace that decision or start the next inspection. See [storage coverage and limits](CONVERSATION.md#investigate-storage-in-plain-english).
+
 * **In Terminal**, run `icarus quick` for text-only chat, `icarus status` for disk and load, `icarus` for interactive project work or `icarus exec 'Find the entry point.'` for read-only inspection. Local files can go directly to `icarus image`, `icarus video`, `icarus transcribe` or `icarus research --file`. These modes work without pairing. See the [full CLI reference](../../README.md#choose-a-command).
 * **For the same conversation in Terminal**, run [`icarus thread`](CONVERSATION.md) and authenticate. Ordinary questions and answers enter the pairing's encrypted chat. A separately confirmed local profile read stays out of the chat. The window sends no messages and cannot authorize phone actions.
 * **By iMessage**, try `What can you do?` or `Icarus help`. Send each tool request or approval on one line. A safe multiline paste is conversation only. A draft, webpage, quoted approval or previous turn cannot authorize an action.
@@ -23,7 +27,7 @@ Short follow-ups work in context. Follow `calendar today` with `And tomorrow?`. 
 | --- | --- |
 | `Write a friendly two-sentence meeting reminder.` | Local Muse drafts a reply. Follow up with `Make it shorter.` |
 | `remember I prefer brief answers` | Saves one encrypted phone preference. `memories` lists IDs. Use `replace ID NEW TEXT` or `forget ID`. |
-| `resume` or `clear chat` | Continue recent chat or clear conversation turns, topic context and remaining reply pages, including shared thread context. Saved preferences, reports and pending approvals remain. |
+| `resume` or `clear chat` | Continue recent chat or clear shared turns, topic context, measurement summaries and remaining reply pages. Saved preferences, reports and pending approvals remain. |
 | `more` | Continues a longer reply for up to 30 minutes. |
 | `ultra Compare the two options I gave you and check your reasoning.` | Runs a draft and a second local pass with the same question and context. No web access or tool calls in this step. |
 | `Can you list my skills?`, `skills` or `roles` | Lists the installed workflows. Use `skill NAME TASK` or `role NAME TASK` with an exact listed name. |

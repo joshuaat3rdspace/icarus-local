@@ -6,6 +6,7 @@ import sys
 
 import assistant
 import brain
+import briefing
 import conversation
 import worker
 
@@ -38,7 +39,7 @@ def _safe_text(text, limit):
 
 
 def _question(text):
-    return (_safe_text(text, 2000) and worker.permitted(text)
+    return (_safe_text(text, 2000) and (worker.permitted(text) or assistant.troubleshooting(text) or briefing.choices(text) or briefing.direct(text))
             and not _COMMAND.search(worker._normalize(text)))
 
 
@@ -58,13 +59,14 @@ class _Dialogue:
         self.box = store.box
         self.turn = None
         self.tail = ""
+        self.based_on = None
 
     def rows(self, kind):
         if kind == "turn":
             return [("", v) for _, v in self.store.rows(kind) if _turn(v)]
         if kind == "note":
             return [("", v) for _, v in self.store.rows(kind) if _safe_text(v, 500)]
-        if kind == "topic":
+        if kind in ("topic","reading"):
             return self.store.rows(kind)
         if kind == "confirm":
             # observations() only needs to know whether a preview is still open.
@@ -86,7 +88,25 @@ class _Dialogue:
 
 
 def _ask(store, text, safe):
-    kind=assistant.mac_checks.explicit(text,assistant._focus(store))
+    kind=(assistant.mac_checks.explicit(text) or assistant.reading_context.next_check(store,text))
+    if not kind and _question(text):
+        plan=briefing.direct(text)
+        if not plan:
+            recent=conversation.recent(store)[:1]
+            if recent and recent[0]["name"] in ("calendar","briefing") and recent[0]["phase"]=="reply":
+                follow=conversation.followup(store,"chat","",text)
+                if follow and follow[0]=="calendar":
+                    plan=briefing.Brief((follow[1],),False)
+        if not plan:
+            plan=briefing.resolve(text,safe)
+        if plan:
+            answer=briefing.read(plan,safe)
+            if not safe() or not _safe_text(answer,500):
+                return _WITHHELD,None
+            parts=briefing.parts(plan)
+            name=parts[0][0] if len(parts)==1 else "briefing"
+            conversation.note(store,{"mid":None},name,"",text,answer)
+            return answer,None
     if not kind:
         chat = _Dialogue(store)
         reply = assistant._talk(chat, "chat", "", text, safe, mid=None, owner_chat=True)
@@ -94,6 +114,7 @@ def _ask(store, text, safe):
             kind=reply.kind
     if kind:
         reply=assistant._measurement(kind,text,safe)
+        reply=assistant.reading_context.finish(store,kind,reply,text)
         conversation.note(store, {"mid":None}, "measure", kind, text, reply)
         return reply,None
     if not safe():
@@ -110,7 +131,7 @@ def _ask(store, text, safe):
     key = store.put("turn", turn)
     if not safe():
         raise ValueError("Pairing changed")
-    conversation.note(store, {"mid": None}, "chat", "", text, reply)
+    conversation.note(store, {"mid": None}, "chat", "", text, reply,based_on=chat.based_on)
     return reply.removesuffix(_PAGE_END), (key, turn, chat.tail) if chat.tail else None
 
 

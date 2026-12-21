@@ -27,6 +27,8 @@ icarus chat "Help me plan a release."
 
 Clear Mac status questions can return a live reading immediately, without starting Muse. Other opening messages launch the local agent. Use `icarus chat "…"` to always open the full session and keep asking follow-ups. Shell history and process listings can contain command arguments. Enter private text inside the session and keep secrets out of chat.
 
+For a storage check in paired iMessage or authenticated `icarus thread`, ask “What's taking up space?” When Icarus offers to check snapshots and worktrees, reply “Go for it.” Then ask “What do those numbers mean?” Local Muse can interpret the recent measurements. A casual reply can continue a read-only check. It cannot approve an action or override a pending decision. See [what gets measured and shared](icarus/linq/CONVERSATION.md#investigate-storage-in-plain-english).
+
 ## Install on a Mac
 
 - Use native arm64 macOS 26.2 or later. [Meta's runtime](https://dev.meta.ai/docs/muse-glimmer/muse-inference) requires Apple silicon. Plan for at least 32 GB of unified memory and leave room for other apps.
@@ -53,7 +55,9 @@ Add the PATH line to your shell startup file if needed. The installer prepares i
 | --- | --- |
 | `icarus quick` | Stream a conversation with no tools or saved Icarus transcript. Use `/clear` to reset and `/exit` to quit. |
 | `icarus thread` | Authenticate to continue the paired conversation in Terminal. Ask [live Mac status questions](icarus/linq/CONVERSATION.md#switch-from-a-profile-question-to-live-mac-status) such as `Do I have enough disk space for 50 GB?` A local profile read requires separate confirmation. This window sends no messages or approvals. |
-| `icarus status` | Check startup disk space and one-minute system load without starting Muse. Select one of `--sizes` for folder estimates, `--battery` for power, `--memory` for RAM and swap, or `--uptime` for time since boot. |
+| `icarus status` | Check startup disk space and one-minute system load without starting Muse. Choose one option for a different reading. Use `--sizes` for selected folders including Downloads and Android emulators, `--battery` for power, `--memory` for RAM and swap, or `--uptime` for time since boot. |
+| `icarus status --downloads` | Count large files directly in Downloads and estimate the space used by those last modified at least 30 days ago. No filenames or file contents are returned. |
+| `icarus status --deep` | Check free space, local Time Machine snapshot counts and worktree size estimates. Runs locally without pairing. The check can take over a minute. It cannot determine how much space deletion would free. |
 | `icarus learn` | Quick chat with the same optional preference prompts. See [local preferences](MEMORY.md). |
 | `icarus memory list` | Review preferences for this folder. Add `--global` for shared notes. |
 | `icarus --web` | Browse public HTTPS pages in a disposable Chrome profile. |

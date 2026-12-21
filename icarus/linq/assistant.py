@@ -20,6 +20,9 @@ if not (HERE/"local_memory.py").exists():
 import local_memory
 import mac_status
 import mac_checks
+import reading_context
+import briefing
+import report_followup
 
 HELP=("Ask in your own words. Try “What can you do?”, “List my roles”, “When am I free tomorrow?”, "
       "“Check for unread email”, “Run the Icarus tests” or “Check Icarus health”. "
@@ -41,9 +44,22 @@ def _split(text):
     return cmd.casefold().rstrip(":").lstrip("/"),arg.strip()
 
 
+def troubleshooting(text):
+    """App symptoms are conversation, never an instruction to open an app or read mail."""
+    cmd,arg=_split(text)
+    if cmd not in ("mail","calendar","chrome","browser","computer") or not worker.permitted(arg):
+        return False
+    q=worker._normalize(arg).replace("’","'")
+    return bool(re.match(r"^(?:keeps? (?:freezing|crashing|hanging|closing|failing)|"
+                         r"(?:is|seems|looks|feels) (?:really |very |so )?(?:slow|frozen|stuck|broken|out of sync|unresponsive)|"
+                         r"(?:isn't|is not|won't|will not|doesn't|does not|stopped) "
+                         r"(?:work|load|open|respond|sync|start|updat)\w*)\b",q))
+
+
 def _request(text):
     """Only fresh text can select a tool. Normalization never grants consent."""
     cmd,arg=_split(text)
+    if troubleshooting(text): return "chat",text
     if ((cmd in ("more","help","menu","commands","pending","projects","skills","roles","connectors",
                   "memories") and arg and arg.lower()!="please")
             or (cmd=="work" and re.match(r"(?i)^(?:on|with|out|through|that|this|it|from)\b",arg))
@@ -75,6 +91,7 @@ def _request(text):
                                  r"(?:my |the )?(?:tools|calendar|email|mail|inbox|computer|mac|browser|"
                                  r"files|connectors|mcp servers|desktop|projects|screen)(?: now)?[?.!]?",text.strip()):
         return "brain","help"
+    if not kind and briefing.choices(text): return "consider",text
     return ("brain",kind) if kind else (cmd,arg)
 
 
@@ -96,6 +113,8 @@ def allowed(text):
         except ValueError: return False
         norm=norm.replace(arg,"date",1)
     if not norm or PROTECTED.search(norm) or worker._PRIVATE.search(norm): return False
+    if cmd=="chat" and troubleshooting(text): return True
+    if cmd=="consider" and arg==text: return True
     if cmd=="send" and arg.startswith("email "): return True
     if cmd in ("share","research","project","mail","calendar","open","computer","chrome","browser","mcp",
                "connectors","tests","work","ergo","skill","role","remember","memories","ultra","draft",
@@ -144,6 +163,7 @@ def _memory(store,cmd,arg):
     if cmd=="clear":
         store.delete("turn")
         store.delete("topic")
+        store.delete("reading")
         store.delete("page")
         return "Conversation cleared. Saved preferences retained."
     if cmd=="memories":
@@ -166,10 +186,7 @@ def _memory(store,cmd,arg):
 
 
 def _focus(store):
-    recent=conversation.recent(store)[:1]
-    if recent and recent[0]["phase"]=="reply" and recent[0]["name"] in mac_checks.FOCUS:
-        return recent[0]["name"]
-    return "general"
+    return reading_context.focus(store)
 
 
 def _measurement(kind,text,safe):
@@ -209,10 +226,15 @@ def _talk(store,cmd,arg,text,safe,mid,*,owner_chat=False):
                    assistant="From your reviewed profile: "+entry)
         data["conversation"]=(turns[:cut]+[focus]+turns[cut:])[-6:]
         data["activity"]=[s for s in activity if not s.startswith("Topic was ")]
+    measured=None
+    if owner_chat and not (skill or role or reference) and worker.permitted(question):
+        measured=reading_context.reference(store,question)
+        if measured:
+            data["activity"]=[entry for entry in activity if not entry.startswith("Topic was ")][len(measured[1])-8:]+measured[1]
     prompt=json.dumps(data,ensure_ascii=False)
     stop=lambda:not safe()
     scope={}
-    if (owner_chat and not (skill or role or reference) and worker.permitted(question)
+    if (owner_chat and not (skill or role or reference or measured) and worker.permitted(question)
             and not CONTROL.search(question) and not PROTECTED.search(question)):
         focus=_focus(store)
         if mac_checks.candidates(question,focus):
@@ -231,7 +253,9 @@ def _talk(store,cmd,arg,text,safe,mid,*,owner_chat=False):
         data["review"]=answer[:6500]
         answer=worker.generate(json.dumps(data,ensure_ascii=False),effort="medium",cancelled=stop,dialog=True)
     value=_clean_answer(answer)
-    if conversation.contradiction(answer):
+    if measured and conversation.contradiction(answer):
+        value=" ".join(measured[1][:-1])[:490]
+    elif conversation.contradiction(answer):
         # Don't let a model's self-description override live service capabilities.
         if mid is None:
             return "I may have misunderstood. What would you like me to pick up from our conversation?"
@@ -253,6 +277,10 @@ def _talk(store,cmd,arg,text,safe,mid,*,owner_chat=False):
     if not value:
         return "I withheld a response that may contain sensitive details or an unverified action. Try a narrower question."
     if not safe(): raise RuntimeError("Cancelled")
+    if measured:
+        latest=reading_context.active(store)
+        if not latest or latest["topic"]!=measured[0]:
+            return "That reading is no longer current. Which detail should I refresh?"
     if reference:
         if not profile_policy.current(store,reference):
             return "Your profile changed while I was working. Please ask again."
@@ -264,10 +292,15 @@ def _talk(store,cmd,arg,text,safe,mid,*,owner_chat=False):
     store.put("turn",dict(user=question[:1000],assistant=value[:1500],mid=mid))
     if reference:
         store.put("topic",dict(name="chat",phase="reply",mid=mid,applied=reference[1]))
+    elif measured:
+        if mid:
+            store.put("topic",dict(name="chat",phase="reply",mid=mid,based_on=measured[0]))
+        else:
+            store.based_on=measured[0]
     return _page(store,value)
 
 
-def _report(store,cmd,arg,ask,cancelled):
+def _report(store,cmd,arg,ask,cancelled,*,mid=None):
     with tempfile.TemporaryDirectory(prefix="private-", dir=actions.ROOT) as folder:
         out=Path(folder)/"result"
         meta={"kind":cmd}
@@ -295,10 +328,18 @@ def _report(store,cmd,arg,ask,cancelled):
                 # Strip addresses, screen the entire text before shortening it.
                 summary=_clean_answer(re.sub(r"\S+@\S+","[address omitted]",raw))
                 if summary: meta["summary"]="Untrusted report excerpt: "+summary[:400]
-        key=store.put("report",dict(meta,body=body))
+        key=store.put("report",dict(meta,body=body,mid=mid))
         suffix=f" Mac report {key}."
-        if "summary" in meta: suffix+=f" Text details {key} for a release preview."
+        if "summary" in meta:
+            if mid and not store.rows("confirm") and not store.rows("review"):
+                suffix=" Ask for the highlights if you want a private excerpt."
+            else:
+                suffix+=f" Text details {key} for a release preview."
+        elif cmd in ("mail","calendar") and not lines:
+            suffix=""
         if meta["kind"]=="fix": suffix+=f" Text stage {key} to request a separate copy."
+        if cmd in ("calendar","mail"):
+            result=briefing.format_status(result,cmd,arg)
         return result[:500-len(suffix)]+suffix
 
 
@@ -316,14 +357,26 @@ def respond(box,generation,row,p,text,safe):
     if not safe() or not allowed(text): raise ValueError("Invalid request")
     cmd,arg=_request(text)
     if cmd!="measure":
-        measurement=mac_checks.continuation(text,_focus(store))
+        measurement=reading_context.next_check(store,text)
         if measurement: cmd,arg="measure",measurement
     follow=conversation.followup(store,cmd,arg,text)
+    if not follow:
+        follow=report_followup.followup(store,row,p,text)
     if follow:
         kind,value=follow
         if kind=="reminder": return value
         if kind=="lookup": cmd,arg,text="brain","lookup",value
         else: cmd,arg=kind,value
+    elif cmd=="consider" and arg==text:
+        plan=briefing.resolve(text,safe)
+        if plan:
+            if len(briefing.parts(plan))==1:
+                cmd,arg=briefing.parts(plan)[0]
+            else:
+                if not safe(): raise ValueError("Cancelled")
+                result=briefing.read(plan,safe)
+                if safe(): conversation.note(store,row,"briefing","",text,result)
+                return result
     decision=None
     if cmd in ("approve","deny") and arg:
         decision=dict(store.rows("confirm")).get(arg.lower())
@@ -335,6 +388,7 @@ def respond(box,generation,row,p,text,safe):
             and dict(store.rows("confirm")).get(arg.lower())==decision):
         reply=("I couldn't verify that confirmation. Nothing ran. If you received the preview, "
                "wait a moment, check it and resend its exact approval before it expires.")
+    if cmd=="measure": reply=reading_context.finish(store,arg,reply,text)
     if safe(): conversation.note(store,row,cmd,arg,text,reply,decision)
     return reply
 
@@ -343,7 +397,7 @@ def _dispatch(store,row,p,text,safe,cmd,arg):
     cancelled=lambda:not safe()
     ask=lambda prompt: worker.generate(prompt,cancelled=cancelled)
     if cmd=="measure":
-        if arg!=mac_checks.explicit(text) and arg!=mac_checks.explicit(text,_focus(store)):
+        if arg!=mac_checks.explicit(text) and arg!=reading_context.next_check(store,text):
             raise ValueError("Invalid measurement")
         return _measurement(arg,text,safe)
     if cmd in ("approve","deny") and not arg:
@@ -426,7 +480,7 @@ def _dispatch(store,row,p,text,safe,cmd,arg):
             if proposed: return proposed
         return _review(store,{"browser":"web"}.get(cmd,"computer"),task)
     if cmd in ("mail","calendar","project"):
-        return _report(store,cmd,arg or ("today" if cmd=="calendar" else "unread"),ask,cancelled)
+        return _report(store,cmd,arg or ("today" if cmd=="calendar" else "unread"),ask,cancelled,mid=row["mid"])
     if cmd in ("resume","quick","chat","handoff","learn"):
         if not arg:
             return "Your recent chat is active. Send your next question here, or run icarus thread on your Mac to continue it locally."

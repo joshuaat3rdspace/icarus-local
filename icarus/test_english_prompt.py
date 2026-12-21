@@ -45,7 +45,10 @@ class EnglishPrompt(unittest.TestCase):
     def test_direct_reading_skips_agent_and_shell(self):
         for q, expected in (("How much disk space is left?", "disk"),
                             ("Do I have room for a 50 GB export?", "disk"),
-                            ("Check my Mac battery", "battery")):
+                            ("Check my Mac battery", "battery"),
+                            ("I suspect Time Machine snapshots and old worktrees", "audit"),
+                            ("Check large files in Downloads", "downloads"),
+                            ("Is my Mac slow because of memory or disk space?", "performance")):
             with patch("mac_status.report",return_value="Measured") as report:
                 self.assertEqual(self.main(q),0)
                 report.assert_called_once_with(expected,q)

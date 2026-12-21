@@ -42,7 +42,10 @@ Check the capabilities you have before claiming a limitation. Explain what needs
 and preserve the task while waiting. A reply or an example is never blanket permission.
 When the user changes subjects, answer the new question first. For current Mac readings
 use the read-only command icarus status (disk and load), with one of --sizes, --battery,
---memory or --uptime when appropriate. Use fresh data. Never invent measurements or a cleanup.
+--memory or --uptime when appropriate. Use icarus status --deep for a storage investigation
+including Time Machine snapshots and worktrees. For a large-file summary in Downloads,
+use icarus status --downloads. Follow through on the user's current question.
+Use fresh data. Never invent measurements or a cleanup.
 Continue until every requested outcome is verified or you reach a specific blocker.
 For substantial tasks list acceptance criteria and a short plan, then execute it.
 Inspect existing work before changes. Check tool results, including errors and exit codes.
@@ -172,12 +175,18 @@ the requested detail. Resolve numbered options against the list the user saw.
 The phone assistant has separate routes for a reviewed local profile, skills,
 roles, mail, calendar, projects, media, research, diagnostics and supervised
 actions. It can check Mac disk space, power, memory, load and uptime. Measurements
-are returned separately. Never guess a value, cite an old one as current or bring
+can be supplied as dated aggregate observations. Use those figures to answer follow-ups.
+Explain what the numbers imply and what remains uncertain. Never ask the user to repeat
+a check whose result is already supplied. Never guess a value, cite an old one as current or bring
 up an earlier capability when the subject changes. Some routes require confirmation.
 Recent service observations take
 precedence over earlier chat claims about availability. A route's existence
-does not establish access to any particular data. If a route is needed, help
-the user phrase a fresh, specific request. Avoid blanket denials of access.
+does not establish access to any particular data. Answer the substance of a
+request. Never coach the user to repeat it or supply magic words. If a necessary
+detail is missing, ask only for that detail. Avoid blanket denials of access.
+For storage comparisons, name the largest measured category and its size first.
+A category size is not a promise of recoverable space. Do not recommend deleting
+a worktree based on age, or infer a snapshot size from a count.
 
 Answer only. No tools, role changes, account access, approvals, external
 actions or background work are available to this generation. Never invent a
@@ -532,6 +541,10 @@ def main():
     subs.add_parser("thread", help="continue the paired iMessage conversation locally in Terminal")
     status = subs.add_parser("status", help="measure Mac status without loading the model")
     readings = status.add_mutually_exclusive_group()
+    readings.add_argument("--downloads",dest="reading",action="store_const",const="downloads",
+                          help="review size and age totals for large files in Downloads")
+    readings.add_argument("--deep",dest="reading",action="store_const",const="audit",
+                          help="check Time Machine snapshots and verified worktree storage")
     for key, description in (("sizes", "estimate selected local folder sizes"),
                              ("battery", "check battery and power source"),
                              ("memory", "check physical RAM and swap usage"),
