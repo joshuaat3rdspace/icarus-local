@@ -12,6 +12,21 @@ Icarus runs [Meta Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-
 
 **Start with `icarus quick` for conversation or `icarus` for project work.** The project agent can read files and request permission to run commands or make changes. For browsing, choose a disposable Chrome profile, a side panel in your current tab or supervised control of real Mac apps. These are optional, as are external services.
 
+### Ask in plain English
+
+Run `icarus`, then type normally. Try “Plan a Friday lunch for five people with $135 total,” then “Actually, make that nine. How much per person now?” Use `icarus thread` to pick up your paired iMessage conversation instead.
+
+You can also start from a single quoted question in an interactive Terminal.
+
+```sh
+icarus "How much disk space is left on my Mac?"
+icarus "Will a 50 GB export fit?"
+icarus "Summarize the README in two sentences."
+icarus chat "Help me plan a release."
+```
+
+Clear Mac status questions can return a live reading immediately, without starting Muse. Other opening messages launch the local agent. Use `icarus chat "…"` to always open the full session and keep asking follow-ups. Shell history and process listings can contain command arguments. Enter private text inside the session and keep secrets out of chat.
+
 ## Install on a Mac
 
 - Use native arm64 macOS 26.2 or later. [Meta's runtime](https://dev.meta.ai/docs/muse-glimmer/muse-inference) requires Apple silicon. Plan for at least 32 GB of unified memory and leave room for other apps.

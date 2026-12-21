@@ -9,6 +9,7 @@ Use the [setup guide](SETUP.md) to pair one phone. For an existing installation,
 | Paired iMessage thread | Linq handles messages. The Mac must be awake, online and logged in. Ask a question, request a supported action or respond to a verified preview. |
 | `icarus thread` or `icarus-text thread` | An authenticated local window shares ordinary dialogue with the active pairing. It sends no iMessages. A future phone reply may draw on what you type here. |
 | `icarus quick` | Separate text-only chat. It has no live Mac measurements or access to the paired conversation. |
+| `icarus "How much disk space is left?"` | A direct local reading in Terminal. Other quoted questions can open the full agent. Use `icarus chat "…"` to start an interactive conversation even for a status question. Shell history may retain arguments. |
 | `icarus`, `icarus --web` or `icarus --computer` | Separate interactive project, browser or desktop session with its own permission prompts. |
 
 Open `icarus thread` in a private, interactive Terminal. It requires local authentication and the current pairing. No history is displayed on startup. Use `/last` for the latest shareable exchange, `/last 3` for up to three, `/more` for this window's reply, `/help` or `/exit`. Pairing changes end the session. Keep private material out of Terminal scrollback and the shared dialogue.

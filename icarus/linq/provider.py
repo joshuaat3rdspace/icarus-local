@@ -1,6 +1,6 @@
 """Narrow Linq v3 client for a single enrolled owner and shared line.
 
-No inbound replay, chat creation, redirects, POST retries or credential discovery.
+No inbound replay, chat creation, redirects, mutation retries or credential discovery.
 The caller pins the chat during pairing and persists one unique key per job.
 """
 
@@ -89,8 +89,27 @@ class Provider:
         self._line = line
 
     def _request(self, path, payload=None, *, contacts=False):
+        return _check_result(*self._exchange(path, payload, contacts=contacts))
+
+    def retire_relay(self, subscription_id: str) -> bool:
+        """Remove one relay after the caller verifies ownership. Re-list before replacing it."""
+        status, raw = self._exchange(subscription_id, retire=True)
+        _require(len(raw) <= _LIMIT, "unknown")
+        if status == 404 or (status in (200, 204) and raw == b""):
+            return True
+        result = _check_result(status, raw)
+        _require(len(result) == 1 and (result.get("success") is True or result.get("deleted") is True),
+                 "unknown")
+        return True
+
+    def _exchange(self, resource, payload=None, *, contacts=False, retire=False):
         host = _CONTACTS if contacts else _API
-        method = "POST" if payload is not None else "GET"
+        if retire:
+            _require(not contacts and payload is None)
+            _uuid(resource)
+            method, path = "DELETE", f"{_PREFIX}/webhook-subscriptions/{resource}"
+        else:
+            method, path = ("POST" if payload is not None else "GET"), resource
         body = json.dumps(payload, separators=(",", ":")).encode() if payload is not None else None
         headers = {"Authorization": "Bearer " + self._token,
                    "Content-Type": "application/json", "Accept": "application/json"}
@@ -110,9 +129,9 @@ class Provider:
         except (http.client.HTTPException, OSError, ValueError, OverflowError):
             pass
         else:
-            return _check_result(status, raw)
-        # The server may already have accepted an interrupted POST. Never replay it.
-        raise Error("unknown" if payload is not None else "transport")
+            return status, raw
+        # The server may already have accepted an interrupted mutation. Never replay it.
+        raise Error("transport" if method == "GET" else "unknown")
 
     def check_contacts(self, org_id: str) -> bool:
         _require(type(org_id) is str and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", org_id), "contacts")

@@ -76,6 +76,59 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(failed.exception.code, code)
         self.assertEqual(str(failed.exception), code)
 
+    def test_relay_retirement_validates_one_subscription_and_fixed_endpoint(self):
+        for status, body in ((200, b""), (200, {"success": True}), (200, {"deleted": True}),
+                             (204, b""), (404, {"error": "not found"})):
+            before = self.transport.call_count
+            conn = self.response(body, status)
+            self.assertIs(self.api.retire_relay(ANCHOR), True)
+            self.assertEqual(self.transport.call_count, before + 1)
+            self.assertEqual(self.transport.call_args.args, ("api.linqapp.com",))
+            context = self.transport.call_args.kwargs["context"]
+            self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+            self.assertTrue(context.check_hostname)
+            self.assertIsNone(context.keylog_filename)
+            conn.set_debuglevel.assert_called_once_with(0)
+            conn.request.assert_called_once()
+            request = conn.request.call_args
+            self.assertEqual(request.args, ("DELETE", f"/api/partner/v3/webhook-subscriptions/{ANCHOR}"))
+            self.assertIsNone(request.kwargs["body"])
+            self.assertEqual(request.kwargs["headers"]["Authorization"], "Bearer " + TOKEN)
+            conn.getresponse.return_value.read.assert_called_once_with(provider._LIMIT + 1)
+            conn.close.assert_called_once()
+
+    def test_relay_retirement_never_accepts_a_path_contacts_or_payload(self):
+        for value in ("", None, {}, 0, "0"*32, "00000000-0000-0000-0000-000000000000",
+                      ANCHOR + "\n", ANCHOR + "?all=1", "../" + ANCHOR, ANCHOR + "/other",
+                      "/api/partner/v3/webhook-subscriptions/" + ANCHOR, "https://example.invalid"):
+            self.assert_error("unsafe", self.api.retire_relay, value)
+        for options in ({"contacts": True}, {"payload": {}}):
+            with self.assertRaisesRegex(provider.Error, "^unsafe$"):
+                self.api._exchange(ANCHOR, retire=True, **options)
+        self.transport.assert_not_called()
+
+    def test_relay_retirement_does_not_follow_redirects_retry_or_expose_failures(self):
+        log = io.StringIO()
+        with redirect_stdout(log), redirect_stderr(log):
+            cases = [(status, {"error": TOKEN}, code) for status, code in (
+                (301, "rejected"), (307, "rejected"), (401, "auth"), (403, "auth"),
+                (409, "rejected"), (429, "rejected"), (503, "unknown"))]
+            cases.extend((status, body, "unknown") for status, body in (
+                (201, b""), (202, {"success": True}), (204, b"unexpected"),
+                (200, TimeoutError(TOKEN)), (200, ssl.SSLError(TOKEN)), (200, b"\xff"),
+                (200, b" " * (provider._LIMIT + 1)), (200, b'{"success":true,"success":true}'),
+                (200, {}), (200, {"deleted": False}), (200, {"success": 1}),
+                (200, {"success": True, "error": TOKEN}), (200, {"message": TOKEN})))
+            for status, body, code in cases:
+                before = self.transport.call_count
+                conn = self.response(body, status)
+                self.assert_error(code, self.api.retire_relay, ANCHOR)
+                self.assertEqual(self.transport.call_count, before + 1)
+                conn.request.assert_called_once()
+                self.assertEqual(conn.request.call_args.args[0], "DELETE")
+                conn.close.assert_called_once()
+        self.assertEqual(log.getvalue(), "")
+
     def test_contacts_endpoint_and_single_owner(self):
         connection = self.response({"contacts": [{"contactPhone": OWNER, "createdAt": "fixture"}]})
         self.assertIs(self.api.check_contacts("org_311-42"), True)

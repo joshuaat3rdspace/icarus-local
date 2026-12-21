@@ -207,7 +207,7 @@ The Mac must be awake, online and logged into the enrolled macOS account. The sc
 | Unexpected Mac reading or a generic answer | Ask directly for one measurement, such as `How much space is left on my Mac?` Compare it with `icarus status`. Ambiguous wording can be misclassified. `icarus quick` has no live measurements. |
 | Follow-up lost context | Use `/last` in a private `icarus thread` session. Check the current pairing, then restate the specific topic. Tool reports are kept outside shared dialogue. |
 | Pairing expired, device absent or unfamiliar | Use a fresh message from the enrolled iPhone. [Device metadata](https://docs.linqapp.com/channel/imessage/guides/messaging/sender-devices/) can be absent. Never substitute a screenshot or history read for a signed event. |
-| `check_subscriptions` | Check the dedicated account for a stale listener after a crash. Investigate unfamiliar subscriptions before restarting. Never remove an unknown subscription automatically. |
+| `check_subscriptions` | The listener could not establish exclusive ownership of the relay. Keep the existing pairing. Check for a second listener or an unfamiliar or older registration before restarting. Never remove an unknown subscription. |
 | `auth` or `keychain_unavailable` | Check the login Keychain and dedicated Linq account. Preserve credentials. Never rerun signup as a repair step. |
 | `unknown`, `unsafe` or `downgrade` | Inspect the phone thread, provider status and any actual action destination. The provider may already have processed the request. Do not resend blindly. |
 | New phone or lost device | Pause locally immediately. Review the provider contact and credentials before choosing to pair again. |
@@ -217,6 +217,14 @@ The Mac must be awake, online and logged into the enrolled macOS account. The sc
 - `icarus-text stop` unloads the listener for this login and preserves the pairing. Use `icarus-text start` to resume. Check that no work is pending before planned stops.
 - `icarus-text pause` or a verified `STOP` text **clears the pairing and its phone records**, including saved phone preferences and project grants. It cancels pending work but cannot retract an action already sent. Use the local command if the listener is unreachable. Re-pairing and optional grants must be repeated.
 - `icarus-text revoke` clears pairing, unloads the listener and removes the matching login job. It leaves the Linq account, Keychain item and installed software. For permanent retirement revoke the dedicated provider credential, review subscriptions and remove the contact, then remove only the corresponding `local.icarus.linq.v1` item through Keychain Access. Review the organizer's macOS permissions separately. Preserve the base Icarus installation and other accounts.
+
+### Verify recovery after sleep or a network outage
+
+After the Mac wakes and reconnects, run `icarus-text check`. A successful check requires a recent listener heartbeat, a live relay process and a matching active subscription on the verified line. An active pairing or an old delivery receipt alone cannot establish readiness. Send a harmless new question from the paired phone to check delivery.
+
+The listener saves a private ownership record when its pinned client creates or updates a signed relay. When the client exits without cleaning up, the listener can retire only its own matching registration. It checks the owner and line, requires the old process to be gone, confirms the exact subscription twice and checks for an empty list before reconnecting. It never replays a message as a recovery test.
+
+Older installations cannot prove ownership of registrations they left behind. If the listener stops at `check_subscriptions`, check the dedicated Linq account for another active client. Compare the creation time and the signed relay destination with your installation records. If uncertain, contact Linq support. After resolving the conflict, run `icarus-text start` and `icarus-text check`. Do not repeat pairing to fix connectivity.
 
 ## 8. Upgrade and hand back
 

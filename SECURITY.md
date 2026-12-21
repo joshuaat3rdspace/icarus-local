@@ -2,6 +2,8 @@
 
 ## Optional iMessage adapter
 
+The [relay recovery procedure](icarus/linq/SETUP.md#verify-recovery-after-sleep-or-a-network-outage) binds the signed destination and subscription ID to a private record for this account and listener process. The record contains a keyed fingerprint and the child process ID. An unknown, additional or changed subscription blocks automatic recovery. Keep the phone adapter's private state out of backups shared with others and out of source control.
+
 Read the [enrollment and recovery guide](icarus/linq/SETUP.md) before connecting a phone. The Mac receives provider-signed events and checks a single sender, device and thread. A separate approval covers one specific protected action for five minutes and is consumed before use. A compromised phone, Mac or provider remains a risk. Linq handles content and can select another delivery protocol. Never send credentials or confidential data through this channel.
 
 The paired phone can receive [aggregate Mac measurements](icarus/linq/CONVERSATION.md#switch-from-a-profile-question-to-live-mac-status) through Linq without a preview. For an ambiguous question, a separate local classifier sees only that question and a fixed label for the last relevant measurement, if any. It can suggest one check. The bridge validates the choice and runs a built-in check. The classifier cannot supply arguments, choose paths, inspect processes, approve requests or change permissions. A mistaken classification can still return a measurement you did not intend to request.

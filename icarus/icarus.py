@@ -466,7 +466,7 @@ def chat(args, skills, roles):
                                   input=task, text=True, env=env).returncode
         if args.mode == "resume":
             cmd.append("--continue")
-        if args.mode == "ultra" and args.prompt:
+        if args.mode in ("chat", "ultra") and args.prompt:
             cmd.extend(["--prompt", get_task(args.prompt)])
         return subprocess.call(cmd, env=env)
 
@@ -527,7 +527,8 @@ def main():
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--effort", choices=("low", "medium", "high", "xhigh"), default=None)
     subs = parser.add_subparsers(dest="mode")
-    subs.add_parser("chat", help="interactive local session (default)")
+    subs.add_parser("chat", help="interactive local session, also icarus 'Your question?'").add_argument(
+        "prompt", nargs="?", help="optional opening message for local chat. Use the prompt inside Icarus for private text.")
     subs.add_parser("thread", help="continue the paired iMessage conversation locally in Terminal")
     status = subs.add_parser("status", help="measure Mac status without loading the model")
     readings = status.add_mutually_exclusive_group()
@@ -583,7 +584,32 @@ def main():
         sub.add_argument("--skill", help="skill name from icarus skills",
                          default="deep-research" if mode == "research" else None)
         sub.add_argument("prompt", nargs="?")
-    args = parser.parse_args()
+    # Only a single quoted phrase can be shorthand. Leave options, command
+    # typos, subcommand arguments and paths with spaces to argparse.
+    argv = sys.argv[1:]
+    shorthand = False
+    if len(argv) == 1 and argv[0] not in subs.choices and not argv[0].startswith("-"):
+        phrase = argv[0].strip()
+        if len(phrase.split()) > 1 or phrase.endswith("?"):
+            shorthand = True
+            argv = ["chat", argv[0]]
+    args = parser.parse_args(argv)
+    if args.mode == "chat" and args.prompt is not None:
+        if args.web or args.computer or args.ergo:
+            parser.error("Opening messages are for local chat. Enter your request inside the supervised session.")
+        phrase = args.prompt.strip()
+        if (not phrase or not args.prompt.isprintable() or len(args.prompt) > MAX_INPUT
+                or phrase.startswith(("-", "/", "!")) or _CHAT_MARKER.search(phrase)):
+            parser.error("Use one plain message to start local chat.")
+        args.prompt = phrase
+        if shorthand and sys.stdin.isatty() and sys.stdout.isatty():
+            # A single aggregate question can be answered without agent startup.
+            # Explicit chat always opens the full session for follow-ups.
+            reading = mac_checks.explicit(phrase)
+            if reading and reading != "advice":
+                import mac_status
+                print(mac_status.report(reading, phrase))
+                return 0
     if args.directory:
         os.chdir(args.directory.expanduser())
     if args.web and (args.computer or args.ergo):

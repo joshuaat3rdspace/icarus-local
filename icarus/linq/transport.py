@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import signal
 
@@ -14,7 +15,8 @@ SCRIPT = Path(__file__).resolve().with_name("relay.mjs")
 @contextmanager
 def listener(token):
     env = {"HOME":str(ROOT/"cli-home"), "NO_UPDATE_NOTIFIER":"1", "NO_COLOR":"1",
-           "LINQ_TELEMETRY":"0", "PATH":"/opt/homebrew/bin:/usr/bin:/bin"}
+           "LINQ_TELEMETRY":"0", "PATH":"/opt/homebrew/bin:/usr/bin:/bin",
+           "ICARUS_RELAY_PARENT":str(os.getpid())}
     with subprocess.Popen([NODE, SCRIPT], cwd=ROOT/"client", env=env, umask=0o077,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           start_new_session=True, close_fds=True) as proc:
@@ -49,7 +51,8 @@ def events(proc):
         data = json.loads(line, object_pairs_hook=unique)
         if not isinstance(data,dict) or len(data)!=1:
             raise ValueError("Invalid envelope")
-        if isinstance(data.get("received"),dict) or data.get("notice") in ("ready","offline","resubscribe"):
+        if (isinstance(data.get("received"),dict) or data.get("notice") in ("ready","offline","resubscribe")
+                or (type(data.get("binding")) is str and re.fullmatch(r"[a-f0-9]{64}",data["binding"]))):
             yield data
         else:
             raise ValueError("Unknown frame")

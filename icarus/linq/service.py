@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import queue
-import re
 import signal
 import subprocess
 import sys
@@ -16,6 +15,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import inbox
 import provider
+import relay_owner
 import transport
 import vault
 import assistant
@@ -59,16 +59,9 @@ def preflight(p,cfg):
         raise provider.Error("unsafe")
 
 
-def verify_listener(p):
-    rows=p._request("/api/partner/v3/webhook-subscriptions").get("subscriptions")
-    if not isinstance(rows,list) or len(rows)!=1 or not isinstance(rows[0],dict):
-        raise provider.Error("unsafe")
-    sub=rows[0]
-    url=sub.get("target_url")
-    if not (sub.get("is_active") is True and sub.get("subscribed_events")==["message.received"]
-            and isinstance(url,str) and re.fullmatch(
-                r"https://webhook\.linqapp\.com/relay/[A-Za-z0-9_.=~%+-]{1,255}\?format=signed", url)):
-        raise provider.Error("unsafe")
+def verify_listener(p,cfg,child=None):
+    rows=p._request(relay_owner.PATH).get("subscriptions")
+    relay_owner.verify(ROOT,cfg,rows,child)
 
 
 def readpipe(proc,frames):
@@ -101,16 +94,15 @@ def run_jobs(box,p,stop,online):
 def session(box,p,cfg,stop,online):
     record(relay="connecting")
     preflight(p,cfg)
-    active=p._request("/api/partner/v3/webhook-subscriptions").get("subscriptions")
-    if active!=[]:
-        record(relay="check_subscriptions")
-        return False
+    if not relay_owner.prepare(ROOT,cfg,p):
+        return True
     frames=queue.Queue(maxsize=16)
     with transport.listener(cfg["token"]) as proc:
         reader=threading.Thread(target=readpipe,args=(proc,frames),daemon=True)
         reader.start()
         begin=time.monotonic()
         last=checked=0
+        bound=False
         while not stop.is_set():
             if time.monotonic()-last>5:
                 last=time.monotonic()
@@ -120,7 +112,7 @@ def session(box,p,cfg,stop,online):
             if not online.is_set() and time.monotonic()-begin>90:
                 return True
             if online.is_set() and time.monotonic()-checked>300:
-                verify_listener(p)
+                verify_listener(p,cfg,proc.pid)
                 preflight(p,cfg)
                 checked=time.monotonic()
             try:
@@ -129,13 +121,20 @@ def session(box,p,cfg,stop,online):
                 if not reader.is_alive(): return True
                 continue
             if frame is None: return True
-            if frame.get("notice")=="ready":
-                verify_listener(p)
+            if "binding" in frame:
+                online.clear()
+                relay_owner.remember(ROOT,cfg,proc.pid,frame["binding"])
+                bound=True
+            elif frame.get("notice")=="ready":
+                if not bound: raise relay_owner.Conflict()
+                verify_listener(p,cfg,proc.pid)
+                bound=False
                 checked=time.monotonic()
                 online.set()
                 record(relay="ready")
             elif "notice" in frame:
                 online.clear()
+                bound=False
                 record(relay="offline")
                 begin=time.monotonic()
                 if frame["notice"]=="resubscribe": return True
@@ -165,6 +164,9 @@ def run():
                 try:
                     if not session(box,p,cfg,stop,online): break
                     cause="disconnected"
+                except relay_owner.Conflict:
+                    record(relay="check_subscriptions")
+                    break
                 except provider.Error as e:
                     cause=e.code
                     if cause not in ("transport","unknown"):
@@ -202,10 +204,15 @@ def report(box,p,check):
     print("Owner assistant enabled. Unexpired phone approvals",
           box.db.execute("SELECT count(*) FROM phone WHERE kind='confirm' AND expires>?",(time.time(),)).fetchone()[0])
     if check:
+        if not connected():
+            print("Listener offline. Pairing and previous receipts do not establish connectivity.")
+            return 1
         preflight(p,box.cfg)
-        if connected(): verify_listener(p)
-        rows=p._request("/api/partner/v3/webhook-subscriptions")["subscriptions"]
-        print("Verified one owner and active iMessage line. Subscriptions",len(rows))
+        verify_listener(p,box.cfg)
+        if not connected():
+            print("Listener disconnected during verification.")
+            return 1
+        print("Verified one owner and active iMessage line. Subscriptions 1")
         last=box.db.execute("SELECT chat,outid FROM jobs WHERE outid IS NOT NULL ORDER BY received DESC LIMIT 1").fetchone()
         if last: print("Latest delivery",p.receipt(*last))
 
@@ -256,14 +263,14 @@ def main():
             print("Wait for a connected listener before pairing.")
             return 1
         preflight(p,cfg)
-        verify_listener(p)
+        verify_listener(p,cfg)
         if box.get("mode") in ("active","confirming"):
             print("Pause the current pairing before re-pairing.")
             return 1
         print("Text the following line to",cfg["line"],"from your enrolled iPhone within 15 minutes.")
         print(box.pair())
     else:
-        report(box,p,action=="check")
+        return report(box,p,action=="check")
 
 
 if __name__=="__main__":
@@ -271,5 +278,7 @@ if __name__=="__main__":
         sys.exit(main())
     except provider.Error as e:
         sys.exit("Linq check stopped: "+e.code)
+    except relay_owner.Conflict:
+        sys.exit("Cannot verify the active Icarus relay. Check subscriptions.")
     except Exception:
         sys.exit("Bridge stopped. Check the local installation, login Keychain and service status.")

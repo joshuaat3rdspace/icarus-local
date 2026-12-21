@@ -49,6 +49,7 @@ class PipeTests(unittest.TestCase):
             self.assertEqual(opts["cwd"], transport.ROOT / "client")
             self.assertEqual(opts["env"]["HOME"], str(transport.ROOT / "cli-home"))
             self.assertEqual(opts["env"]["LINQ_TELEMETRY"], "0")
+            self.assertEqual(opts["env"]["ICARUS_RELAY_PARENT"],str(os.getpid()))
             self.assertEqual(opts["stdin"], subprocess.PIPE)
             self.assertEqual(opts["stdout"], subprocess.PIPE)
             self.assertEqual(opts["stderr"], subprocess.DEVNULL)
@@ -87,11 +88,17 @@ class PipeTests(unittest.TestCase):
 
     def test_frames_and_limits(self):
         rows = [{"notice": n} for n in ("ready", "offline", "resubscribe")]
+        rows.append({"binding":"abcdef01"*8})
         rows.append({"received": {"event_type": "message.received", "data": {"text": "demo"}}})
         encoded = b"".join(json.dumps(row).encode() + b"\n" for row in rows)
         self.assertEqual(frames(encoded), rows)
         self.assertEqual(frames(b""), [])
         for line in (b'{"notice":"ready"}', b'{"notice":"unknown"}\n',
+                     b'{"binding":"bad"}\n', b'{"binding":null}\n',
+                     b'{"binding":"' + b'A'*64 + b'"}\n',
+                     b'{"binding":"' + b'a'*63 + b'"}\n',
+                     b'{"binding":"' + b'a'*65 + b'"}\n',
+                     b'{"binding":"' + b'a'*64 + b'","notice":"ready"}\n',
                      b'{"notice":"ready","received":{}}\n', b'{"log":"test"}\n',
                      b'{"notice":"ready","notice":"offline"}\n', b'{"received":null}\n',
                      b'{"received":{"id":"one","id":"two"}}\n', b'{"received":[]}\n',
@@ -111,6 +118,7 @@ import {createHmac, randomBytes} from "node:crypto";
 import assert from "node:assert/strict";
 const entry = path.resolve("node_modules/@linqapp/cli/dist/commands/webhooks/listen.js");
 const Listener = (await import(pathToFileURL(entry))).default;
+const mode = process.env.MOCK_SCENARIO;
 Listener.prototype.run = async function() {
   const {flags} = await this.parse(Listener);
   assert.equal(flags.token, "synthetic-pipe-input");
@@ -119,14 +127,52 @@ Listener.prototype.run = async function() {
   assert.equal(flags["forward-to"], undefined);
   assert(!process.argv.includes(flags.token));
   assert(!Object.values(process.env).includes(flags.token));
+  if (mode === "orphan") {
+    // Simulate a missing parent without touching another process.
+    await new Promise(resolve => {
+      let checked = false;
+      process.kill = (pid, signal) => {
+        if (pid === process.ppid && signal === 0) {
+          checked = true;
+          throw Object.assign(new Error("absent"), {code:"ESRCH"});
+        }
+        assert(checked);
+        assert.equal(pid, process.pid);
+        assert.equal(signal, "SIGTERM");
+        clearTimeout(deadline);
+        resolve();
+      };
+      const deadline = setTimeout(() => process.exit(78), 6000);
+    });
+    return;
+  }
   const key = randomBytes(32);
-  const fixture = {id:"hidden-subscription", signing_secret:"whsec_"+key.toString("base64"),
+  const fixture = {id:"bfa6102a-3555-40ef-9e51-048c71f672e3", signing_secret:"whsec_"+key.toString("base64"),
                    subscribed_events:["message.received"]};
-  this.client = {webhookSubscriptions:{create:async () => fixture}};
-  await this.createWebhook("https://example.invalid", fixture.subscribed_events);
+  const target = suffix => "https://webhook.linqapp.com/relay/"+suffix+"?format=signed";
+  if (mode === "missing-secret") delete fixture.signing_secret;
+  if (mode === "invalid-id") fixture.id = "untrusted";
+  this.client = {webhookSubscriptions:{
+    create:async () => fixture,
+    update:async (id, row) => {
+      assert.equal(id, fixture.id);
+      if (row.target_url === target("unreachable")) throw new Error("hidden-error");
+      assert.equal(row.target_url, target("second"));
+    }
+  }};
+  await this.createWebhook(mode === "wrong-url" ? "https://example.invalid" : target("first"), fixture.subscribed_events);
   let receive;
-  this.ws = {addEventListener:(name, handler) => {assert.equal(name,"message"); receive=handler;}};
+  this.ws = {readyState:1,addEventListener:(name, handler) => {assert.equal(name,"message"); receive=handler;}};
+  this.log("Listening for events... hidden-startup-details");
+  this.log("Webhook ID: hidden-identifier");
+  this.logToStderr("hidden-diagnostic");
+  this.log(JSON.stringify({event_type:"message.received",event_id:"not-ready"}));
+  if (mode === "closed") this.ws.readyState = 3;
   this.setupMessageHandler(fixture.subscribed_events, true);
+  if (mode !== "normal") {
+    assert.equal(receive, undefined);
+    return;
+  }
   const delivery = (id, type="message.received", age=0, text=undefined) => {
     const stamp = String(Math.floor(Date.now()/1000) - age);
     const body = JSON.stringify({event_type:type,event_id:id,text});
@@ -135,10 +181,6 @@ Listener.prototype.run = async function() {
                                   "webhook-signature":"v1,"+signature}};
   };
   const emit = frame => receive({data:JSON.stringify(frame)});
-  emit(delivery("not-ready"));
-  this.log("Listening for events... hidden-startup-details");
-  this.log("Webhook ID: hidden-identifier");
-  this.logToStderr("hidden-diagnostic");
   receive({data:"unparseable-fixture"});
   emit({payload:"no signature"});
   emit(delivery("expired","message.received",600));
@@ -151,9 +193,18 @@ Listener.prototype.run = async function() {
   emit(delivery("accepted"));
   this.log("Disconnected. Reconnecting in 1s...");
   emit(delivery("offline"));
+  this.log("Reconnect failed: hidden-error");
+  emit(delivery("failed"));
   this.log("Reconnected to relay");
+  emit(delivery("before-update"));
+  await this.updateWebhookTarget(target("second"));
+  emit(delivery("before-handler"));
+  this.setupMessageHandler(fixture.subscribed_events, true);
   emit(delivery("recovered"));
-  this.log("Warning: Failed to update webhook target: hidden-error");
+  this.log("Disconnected. Reconnecting in 1s...");
+  this.log("Reconnected to relay");
+  await this.updateWebhookTarget(target("unreachable"));
+  this.setupMessageHandler(fixture.subscribed_events, true);
   emit(delivery("blocked"));
 };
 await import(pathToFileURL(process.argv[2]));
@@ -180,6 +231,7 @@ class RelayTests(unittest.TestCase):
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.env = dict(HOME=str(self.tmp), TMPDIR=str(self.tmp), LANG="en_US.UTF-8",
                         NO_COLOR="1", LINQ_TELEMETRY="0", NO_UPDATE_NOTIFIER="1",
+                        ICARUS_RELAY_PARENT=str(os.getpid()), MOCK_SCENARIO="normal",
                         PATH="/opt/homebrew/bin:/usr/bin:/bin")
         self.command = ["/usr/bin/sandbox-exec", "-D", "USER_HOME="+str(Path.home()),
                         "-D", "CLIENT="+str(_CLIENT), "-D", "RELAY="+str(transport.SCRIPT),
@@ -205,12 +257,40 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stderr, b"")
         self.assertEqual(frames(result.stdout), [
+            self.binding("first"),
             {"notice": "ready"},
             {"received": {"event_type": "message.received", "event_id": "accepted"}},
-            {"notice": "offline"}, {"notice": "ready"},
+            {"notice": "offline"}, {"notice": "offline"},
+            self.binding("second"), {"notice": "ready"},
             {"received": {"event_type": "message.received", "event_id": "recovered"}},
-            {"notice": "resubscribe"},
+            {"notice": "offline"}, {"notice": "resubscribe"},
         ])
+
+    def binding(self, suffix):
+        body = "bfa6102a-3555-40ef-9e51-048c71f672e3\nhttps://webhook.linqapp.com/relay/"+suffix+"?format=signed"
+        return {"binding":hashlib.sha256(body.encode()).hexdigest()}
+
+    def test_no_ready_if_registration_or_handler_invalid(self):
+        for mode in ("wrong-url", "missing-secret", "invalid-id", "closed"):
+            with self.subTest(mode=mode):
+                self.env["MOCK_SCENARIO"] = mode
+                result = self.offline(fixture=True)
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(result.stderr, b"")
+                expected = [self.binding("first")] if mode == "closed" else []
+                self.assertEqual(frames(result.stdout), expected+[{"notice":"resubscribe"}])
+
+    def test_orphan_signals_itself_for_sdk_cleanup(self):
+        self.env["MOCK_SCENARIO"] = "orphan"
+        result = self.offline(fixture=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual((result.stdout, result.stderr), (b"", b""))
+
+    def test_changed_parent_before_startup_exits_before_connecting(self):
+        self.env["ICARUS_RELAY_PARENT"] = "1"
+        result = self.offline(fixture=True)
+        self.assertEqual(result.returncode, 75)
+        self.assertEqual((result.stdout, result.stderr), (b"", b""))
 
     def test_bad_pipe_credential_exits_silently(self):
         for value in (b"", b"two words", b"broken\nline", b"x"*4097):
